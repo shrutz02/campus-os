@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-os-static-v1";
+const CACHE_NAME = "campus-os-static-v2";
 const STATIC_ASSETS = ["/", "/styles.css", "/manifest.json", "/icon.svg", "/js/api.js", "/js/charts.js", "/js/views.js", "/js/app.js"];
 
 self.addEventListener("install", (event) => {

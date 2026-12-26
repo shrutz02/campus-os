@@ -41,7 +41,7 @@ from db import (
     resolve_grade_from_percent,
     utc_now_iso,
 )
-from extractor import chunk_text, extract_document, parse_syllabus_heuristic
+from extractor import chunk_text, detect_subject_meta, extract_document, parse_syllabus_heuristic
 from scheduler_cloud import generate_study_plan_cloud, reschedule_missed_cloud
 from supabase_client import SupabaseClient, SupabaseError
 
@@ -980,13 +980,43 @@ class handler(BaseHTTPRequestHandler):
                 return
             data = self._read_json()
             sid = data.get("subject_id") or docs[0].get("subject_id")
+            new_subj_name = str(data.get("new_subject_name") or "").strip()
+            created_subject = None
+            if (not sid or sid == "__new__") and new_subj_name:
+                all_subs = sb.select("subjects")
+                found = next((s for s in all_subs if s["name"].lower() == new_subj_name.lower()), None)
+                if found:
+                    sid = found["id"]
+                    created_subject = found
+                else:
+                    sid = new_id("sub")
+                    now = utc_now_iso()
+                    inserted = sb.insert(
+                        "subjects",
+                        {
+                            "id": sid,
+                            "user_id": uid,
+                            "name": new_subj_name,
+                            "code": str(data.get("new_subject_code") or "").strip().upper(),
+                            "credits": max(0.5, float(data.get("new_subject_credits") or 3.0)),
+                            "difficulty": max(1, min(5, int(data.get("new_subject_difficulty") or 3))),
+                            "color": SUBJECT_COLORS[len(all_subs) % len(SUBJECT_COLORS)],
+                            "instructor": "",
+                            "target_grade": "",
+                            "notes": "",
+                            "created_at": now,
+                            "updated_at": now,
+                        },
+                    )
+                    created_subject = inserted[0] if inserted else None
             if not sid or not sb.select("subjects", columns="id", filters={"id": f"eq.{sid}"}):
-                raise ValueError("Please select a valid subject to save the syllabus under.")
+                raise ValueError("Please select an existing subject or enter a new subject name to create.")
             summary = _apply_extracted_modules_cloud(
                 sb, uid, sid, doc_id, data.get("modules") or [], mark_verified=True, replace_existing=bool(data.get("replace_existing", False))
             )
             sb.update("documents", {"subject_id": sid, "extraction_status": "verified"}, {"id": f"eq.{doc_id}"})
-            self._send_json({"ok": True, **summary}, extra_cookies=rc)
+            sb.update("document_chunks", {"subject_id": sid}, {"document_id": f"eq.{doc_id}"})
+            self._send_json({"ok": True, "subject_id": sid, "created_subject": created_subject, **summary}, extra_cookies=rc)
             return
 
         if path == "/api/study-plan/generate":
@@ -1553,11 +1583,13 @@ class handler(BaseHTTPRequestHandler):
             for hit in pyq_hits:
                 sb.update("topics", {"weightage_source": "pyq", "weightage_score": hit["weightage_score"], "updated_at": now}, {"id": f"eq.{hit['topic_id']}"})
 
+        detected_subject = detect_subject_meta(text, orig_name)
         metadata = {
             "extracted_modules_count": len(modules_extracted),
             "extracted_topics_count": sum(len(m.get("topics") or []) for m in modules_extracted),
             "pyq_hits": pyq_hits,
             "preview_modules": modules_extracted,
+            "detected_subject": detected_subject,
         }
         sb.insert(
             "documents",
@@ -1611,6 +1643,7 @@ class handler(BaseHTTPRequestHandler):
                     "extracted_text_preview": text[:2000],
                     "pyq_hits": pyq_hits,
                     "extracted_modules": modules_extracted,
+                    "detected_subject": detected_subject,
                 }
             },
             status=201,

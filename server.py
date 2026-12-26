@@ -57,7 +57,7 @@ from db import (
     safe_json_loads,
     utc_now_iso,
 )
-from extractor import chunk_text, extract_document, parse_syllabus_heuristic
+from extractor import chunk_text, detect_subject_meta, extract_document, parse_syllabus_heuristic
 from scheduler import generate_study_plan, reschedule_missed
 
 load_dotenv()
@@ -1133,8 +1133,38 @@ class CampusHandler(BaseHTTPRequestHandler):
                     return
                 data = self._read_json()
                 subject_id = data.get("subject_id") or doc["subject_id"]
+                new_subj_name = str(data.get("new_subject_name") or "").strip()
+                created_subject = None
+                if (not subject_id or subject_id == "__new__") and new_subj_name:
+                    # Auto-create the subject right from the uploaded syllabus!
+                    existing_sub = conn.execute(
+                        "SELECT * FROM subjects WHERE user_id = ? AND LOWER(name) = LOWER(?)",
+                        (uid, new_subj_name),
+                    ).fetchone()
+                    if existing_sub:
+                        subject_id = existing_sub["id"]
+                        created_subject = row_to_dict(existing_sub)
+                    else:
+                        count = conn.execute("SELECT COUNT(*) AS c FROM subjects WHERE user_id = ?", (uid,)).fetchone()["c"]
+                        subject_id = new_id("sub")
+                        now = utc_now_iso()
+                        conn.execute(
+                            "INSERT INTO subjects (id, user_id, name, code, credits, difficulty, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                subject_id,
+                                uid,
+                                new_subj_name,
+                                str(data.get("new_subject_code") or "").strip().upper(),
+                                max(0.5, float(data.get("new_subject_credits") or 3.0)),
+                                max(1, min(5, int(data.get("new_subject_difficulty") or 3))),
+                                SUBJECT_COLORS[count % len(SUBJECT_COLORS)],
+                                now,
+                                now,
+                            ),
+                        )
+                        created_subject = row_to_dict(conn.execute("SELECT * FROM subjects WHERE id = ?", (subject_id,)).fetchone())
                 if not subject_id or not conn.execute("SELECT id FROM subjects WHERE id = ? AND user_id = ?", (subject_id, uid)).fetchone():
-                    raise ValueError("Please select a valid subject to save the syllabus under.")
+                    raise ValueError("Please select an existing subject or enter a new subject name to create.")
                 modules_payload = data.get("modules")
                 if not isinstance(modules_payload, list):
                     raise ValueError("Expected 'modules' array.")
@@ -1151,7 +1181,11 @@ class CampusHandler(BaseHTTPRequestHandler):
                     "UPDATE documents SET subject_id = ?, extraction_status = 'verified' WHERE id = ? AND user_id = ?",
                     (subject_id, doc_id, uid),
                 )
-                self._send_json({"ok": True, **summary})
+                conn.execute(
+                    "UPDATE document_chunks SET subject_id = ? WHERE document_id = ? AND user_id = ?",
+                    (subject_id, doc_id, uid),
+                )
+                self._send_json({"ok": True, "subject_id": subject_id, "created_subject": created_subject, **summary})
                 return
 
             if path == "/api/study-plan/generate":
@@ -1897,11 +1931,13 @@ class CampusHandler(BaseHTTPRequestHandler):
                     (hit["weightage_score"], now, hit["topic_id"], uid),
                 )
 
+        detected_subject = detect_subject_meta(text, orig_name)
         metadata = {
             "extracted_modules_count": len(modules_extracted),
             "extracted_topics_count": sum(len(m.get("topics") or []) for m in modules_extracted),
             "pyq_hits": pyq_hits,
             "preview_modules": modules_extracted,
+            "detected_subject": detected_subject,
         }
         conn.execute(
             """
@@ -1952,6 +1988,7 @@ class CampusHandler(BaseHTTPRequestHandler):
                     "extracted_text_preview": text[:2000],
                     "pyq_hits": pyq_hits,
                     "extracted_modules": modules_extracted,
+                    "detected_subject": detected_subject,
                 }
             },
             status=201,

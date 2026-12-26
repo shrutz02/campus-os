@@ -659,6 +659,51 @@ def _append_topic(
     )
 
 
+def detect_subject_meta(text: str, filename: str = "") -> dict[str, Any]:
+    """Best-effort subject name & course code detection from syllabus text or filename."""
+    detected_name = ""
+    detected_code = ""
+    # Look for explicit "Subject: ..." / "Course Name: ..." / "Course Title: ..." lines
+    for line in (text or "").splitlines()[:40]:
+        ln = line.strip()
+        if not ln or ln.startswith("---"):
+            continue
+        cm = re.search(r"\b(?:course\s*code|subject\s*code|code)\s*[:\-]\s*([A-Z]{2,5}[\s\-]?\d{2,4}[A-Z]?)\b", ln, re.I)
+        if cm and not detected_code:
+            detected_code = re.sub(r"\s+", "", cm.group(1)).upper()
+        nm = re.match(r"^(?:subject(?:\s+name)?|course(?:\s+name|\s+title)?)\s*[:\-]\s*(.+)$", ln, re.I)
+        if nm and not detected_name:
+            cand = nm.group(1).strip(" .;-|")
+            code_inline = re.search(r"\(([A-Z]{2,5}[\s\-]?\d{2,4}[A-Z]?)\)", cand)
+            if code_inline and not detected_code:
+                detected_code = re.sub(r"\s+", "", code_inline.group(1)).upper()
+                cand = cand.replace(code_inline.group(0), "").strip(" .;-|")
+            if 3 <= len(cand) <= 80:
+                detected_name = cand
+        if not detected_code:
+            c2 = re.match(r"^([A-Z]{2,5}\d{3,4})\s*[:\-–]\s*(.+)$", ln)
+            if c2:
+                detected_code = c2.group(1).upper()
+                if not detected_name and 3 <= len(c2.group(2).strip()) <= 80:
+                    detected_name = c2.group(2).strip(" .;-|")
+
+    # Fallback: clean filename (e.g. "MA201_Engineering_Mathematics_Syllabus.pdf")
+    if not detected_name and filename:
+        stem = Path(filename).stem
+        if not detected_code:
+            cf = re.search(r"\b([A-Z]{2,5}\d{3,4})\b", stem, re.I)
+            if cf:
+                detected_code = cf.group(1).upper()
+                stem = stem.replace(cf.group(0), " ")
+        stem = re.sub(r"[_\-]+", " ", stem)
+        stem = re.sub(r"\b(syllabus|notes|pyq|important|questions|final|updated|pdf|doc|rev|20\d{2}|sem\s*\d+)\b", " ", stem, flags=re.I)
+        stem = re.sub(r"\s+", " ", stem).strip(" .-_")
+        if 3 <= len(stem) <= 80:
+            detected_name = stem.title()
+
+    return {"name": detected_name, "code": detected_code}
+
+
 def chunk_text(text: str, max_chars: int = 750, overlap: int = 120) -> list[dict[str, str]]:
     """Split extracted document text into overlapping chunks for grounded mentor retrieval."""
     if not text or not text.strip():

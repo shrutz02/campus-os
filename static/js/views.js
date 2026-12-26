@@ -24,7 +24,13 @@ export function renderAuthView(mode = "login") {
         </div>
         <div class="auth-hero-foot">Cloud-synced via Supabase Auth, Postgres Row Level Security & private Storage — nothing lives on your PC.</div>
       </div>
-      <div class="auth-panel">
+      <div class="auth-panel" style="position:relative;">
+        <div style="position:absolute;top:18px;right:20px;">
+          <div class="theme-switch">
+            <button type="button" class="${(document.documentElement.getAttribute("data-theme") || "light") === "light" ? "active" : ""}" data-action="set-theme" data-theme="light">${ICONS.sun} Light</button>
+            <button type="button" class="${document.documentElement.getAttribute("data-theme") === "dark" ? "active" : ""}" data-action="set-theme" data-theme="dark">${ICONS.moon} Dark</button>
+          </div>
+        </div>
         <div class="auth-card">
           <h2>${mode === "login" ? "Welcome back" : "Create your account"}</h2>
           <p class="muted">${mode === "login" ? "Sign in to open your academic workspace." : "Start organizing your semester in under 2 minutes."}</p>

@@ -189,7 +189,7 @@ function render() {
       <aside class="sidebar ${state.sidebarOpen ? "open" : ""}">
         <div class="sidebar-brand">
           <div class="brand-mark"><img src="/icon.svg" alt="Campus OS" /></div>
-          <div>Campus OS<small>${esc(state.profile?.branch || state.profile?.degree || "Engineering Planner")}</small></div>
+          <div><span class="brand-text">Campus OS</span><small>${esc(state.profile?.branch || state.profile?.degree || "Engineering Planner")}</small></div>
         </div>
         <nav class="nav-list">
           ${NAV_ITEMS.map((n) => {
@@ -203,6 +203,10 @@ function render() {
           }).join("")}
         </nav>
         <div class="sidebar-footer">
+          <div class="theme-switch" role="group" aria-label="Color theme">
+            <button type="button" class="${state.theme === "light" ? "active" : ""}" data-action="set-theme" data-theme="light">${ICONS.sun} Light</button>
+            <button type="button" class="${state.theme === "dark" ? "active" : ""}" data-action="set-theme" data-theme="dark">${ICONS.moon} Dark</button>
+          </div>
           <div class="user-chip">
             <div class="avatar">${esc(initials)}</div>
             <div class="user-chip-info">
@@ -326,9 +330,14 @@ function openUploadModal(preselectedSubjectId = "") {
 }
 
 function openVerifySyllabusModal(doc) {
+  const det = doc.detected_subject || {};
+  const defaultChoice = doc.subject_id || (det.name ? "__new__" : (state.subjects[0]?.id || "__new__"));
   state.uploadDraft = {
     doc_id: doc.id,
-    subject_id: doc.subject_id || (state.subjects[0]?.id || ""),
+    subject_id: defaultChoice,
+    new_subject_name: det.name || "",
+    new_subject_code: det.code || "",
+    new_subject_credits: 3,
     modules: JSON.parse(JSON.stringify(doc.extracted_modules || [])),
     warnings: doc.warnings || [],
     filename: doc.filename,
@@ -343,6 +352,7 @@ function openVerifySyllabusModal(doc) {
 function renderVerifyModal() {
   const d = state.uploadDraft;
   if (!d) return;
+  const isNew = d.subject_id === "__new__" || !state.subjects.length;
   const subjOpts = state.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === d.subject_id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
   showModal({
     title: `Verify Extracted Syllabus — ${d.filename}`,
@@ -358,9 +368,19 @@ function renderVerifyModal() {
       <div class="field">
         <label>Save extracted syllabus under Subject:</label>
         <select class="select" id="verify-subject-id">
-          ${subjOpts || `<option value="">No subjects exist yet — create one first</option>`}
+          <option value="__new__" ${isNew ? "selected" : ""}>✨ Auto-Create New Subject${d.new_subject_name ? `: ${esc(d.new_subject_name)}` : ""}</option>
+          ${subjOpts}
         </select>
       </div>
+      ${isNew ? `
+        <div class="form-grid" style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-subtle);">
+          <div class="field"><label>New Subject Name *</label><input id="verify-new-sub-name" class="input" value="${esc(d.new_subject_name || "")}" placeholder="e.g. Engineering Mathematics" /></div>
+          <div class="form-grid" style="gap:8px;">
+            <div class="field"><label>Course Code</label><input id="verify-new-sub-code" class="input" value="${esc(d.new_subject_code || "")}" placeholder="MA201" /></div>
+            <div class="field"><label>Credits</label><input id="verify-new-sub-credits" type="number" step="0.5" min="0.5" class="input" value="${esc(d.new_subject_credits || 3)}" /></div>
+          </div>
+        </div>
+      ` : ""}
       <div class="stack-sm">
         ${d.modules.length ? d.modules.map((mod, mi) => `
           <div class="module-box">
@@ -391,7 +411,7 @@ function renderVerifyModal() {
         <button type="button" class="btn btn-sm" data-action="verify-add-mod">${ICONS.plus} Add Module</button>
         <div class="row">
           <button type="button" class="btn" data-action="close-modal">Keep File Only</button>
-          <button type="button" class="btn btn-primary" data-action="verify-commit" ${!d.modules.length || !subjOpts ? "disabled" : ""}>Confirm & Save to Syllabus</button>
+          <button type="button" class="btn btn-primary" data-action="verify-commit" ${!d.modules.length ? "disabled" : ""}>Confirm & Save${isNew ? " (Creates Subject)" : " to Syllabus"}</button>
         </div>
       </div>
     `,
@@ -694,8 +714,8 @@ document.addEventListener("click", async (e) => {
     if (action === "toggle-sidebar") { state.sidebarOpen = !state.sidebarOpen; render(); return; }
     if (action === "close-sidebar") { state.sidebarOpen = false; render(); return; }
     if (action === "dismiss-banner") { state.lastPlanBanner = null; render(); return; }
-    if (action === "toggle-theme") {
-      const next = state.theme === "dark" ? "light" : "dark";
+    if (action === "toggle-theme" || action === "set-theme") {
+      const next = action === "set-theme" ? target.dataset.theme : (state.theme === "dark" ? "light" : "dark");
       applyTheme(next);
       if (state.user) api("/api/profile", { method: "PUT", body: { theme: next } }).catch(() => {});
       render();
@@ -792,16 +812,25 @@ document.addEventListener("click", async (e) => {
     }
     if (action === "verify-commit") {
       const sid = document.getElementById("verify-subject-id").value;
+      const body = { subject_id: sid, modules: state.uploadDraft.modules };
+      if (sid === "__new__") {
+        const newName = (document.getElementById("verify-new-sub-name")?.value || "").trim();
+        if (!newName) { toast("Please enter a name for the new subject.", "error"); return; }
+        body.new_subject_name = newName;
+        body.new_subject_code = (document.getElementById("verify-new-sub-code")?.value || "").trim();
+        body.new_subject_credits = Number(document.getElementById("verify-new-sub-credits")?.value || 3);
+      }
       const res = await api(`/api/documents/${state.uploadDraft.doc_id}/apply-syllabus`, {
         method: "POST",
-        body: { subject_id: sid, modules: state.uploadDraft.modules },
+        body,
       });
+      const finalSid = res.subject_id || sid;
       closeModal();
       state.uploadDraft = null;
       await loadAllCoreData();
-      state.activeSubjectDetail = await api(`/api/subjects/${sid}`);
+      state.activeSubjectDetail = await api(`/api/subjects/${finalSid}`);
       state.view = "subjects";
-      toast(`Saved ${res.modules_created} module(s) & ${res.topics_created} verified topic(s)!`, "success");
+      toast(`${res.created_subject ? `Created "${res.created_subject.name}" + ` : "Saved "}${res.modules_created} module(s) & ${res.topics_created} topic(s)!`, "success");
       render();
       return;
     }
@@ -935,6 +964,7 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", async (e) => {
   const t = e.target;
   if (t.id === "sim-subject-select") { state.simSubjectId = t.value; render(); return; }
+  if (t.id === "verify-subject-id" && state.uploadDraft) { state.uploadDraft.subject_id = t.value; renderVerifyModal(); return; }
   if (t.dataset.ob) {
     state.onboardDraft[t.dataset.ob] = t.value;
     if (t.dataset.ob === "grading_preset") {
@@ -995,6 +1025,9 @@ document.addEventListener("input", (e) => {
     if (nextEl) { nextEl.focus(); try { nextEl.setSelectionRange(pos, pos); } catch {} }
     return;
   }
+  if (t.id === "verify-new-sub-name" && state.uploadDraft) state.uploadDraft.new_subject_name = t.value;
+  if (t.id === "verify-new-sub-code" && state.uploadDraft) state.uploadDraft.new_subject_code = t.value;
+  if (t.id === "verify-new-sub-credits" && state.uploadDraft) state.uploadDraft.new_subject_credits = Number(t.value || 3);
   if (t.dataset.ob) state.onboardDraft[t.dataset.ob] = t.value;
   if (t.id === "res-marks-pct" && t.value !== "") {
     const pct = Number(t.value);

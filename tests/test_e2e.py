@@ -351,7 +351,16 @@ def run_all() -> None:
             st, b_att, _ = bob.request("GET", "/api/attendance")
             assert st == 200 and all(x["subject_id"] != math_id for x in b_att["subjects"])
 
-            print("ALL 12 END-TO-END VERIFICATION SUITES PASSED!")
+            # 13) Auto-detect & one-click Auto-Create Subject from uploaded syllabus (no pre-existing subject needed!)
+            chem_syl = b"Course Code: CH101\nSubject: Engineering Chemistry\nModule 1: Water Treatment\n- Lime soda process\n- Reverse osmosis"
+            st, cup, _ = bob.upload("/api/documents/upload", "CH101_Chemistry_Syllabus.txt", chem_syl, {"doc_type": "syllabus"}, "text/plain")
+            assert st == 201, f"Auto-detect upload failed: {st} {cup}"
+            det = cup["document"].get("detected_subject") or {}
+            assert det.get("code") == "CH101" and "Chemistry" in (det.get("name") or ""), f"Subject detection wrong: {det}"
+            st, auto_app, _ = bob.request("POST", f"/api/documents/{cup['document']['id']}/apply-syllabus", {"subject_id": "__new__", "new_subject_name": det["name"], "new_subject_code": det["code"], "new_subject_credits": 4, "modules": cup["document"]["extracted_modules"]})
+            assert st == 200 and auto_app["created_subject"]["name"] == "Engineering Chemistry" and auto_app["topics_created"] >= 2, f"Auto-create subject failed: {auto_app}"
+
+            print("ALL 13 END-TO-END VERIFICATION SUITES PASSED!")
         finally:
             srv.shutdown()
             srv.server_close()
