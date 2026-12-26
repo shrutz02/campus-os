@@ -1,0 +1,687 @@
+"""Real document text extraction and structured syllabus analyzer for Campus OS.
+
+Supports:
+- .pdf  (pure-Python stream/FlateDecode/TJ/Tj/UTF-16BE extraction + per-page diagnostics)
+- .pptx (zipfile + DrawingML slide XML + speaker notes)
+- .docx (zipfile + WordprocessingML paragraphs, headings, tables)
+- .txt / .md / .csv (UTF-8 / Latin-1 fallback)
+- .png / .jpg / .jpeg / .webp (explicit OCR check via Tesseract CLI or Gemini if configured)
+
+Never silently skips unreadable or scanned pages: every page warning is returned
+so students can verify and edit before generating their study schedule.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
+from pathlib import Path
+from typing import Any
+
+# Topic classification keywords (tailored for engineering curricula)
+DERIVATION_RE = re.compile(
+    r"\b(deriv(?:e|ation)|proof|prove|theorem|lemma|law of|maxwell|euler|laplace|fourier|transform|equation|formula|identity|hamilton|lagrang|schrodinger|bernoulli|navier|gauss|stokes|green's)\b",
+    re.I,
+)
+NUMERICAL_RE = re.compile(
+    r"\b(numerical|problem|calculate|matrix|matrices|eigen|determinant|integral|integration|differential|solve|series|convergence|vector|circuit|mesh|nodal|stress|strain|moment|kinematics|thermodynamic|cycle|efficiency|probability|distribution|regression|correlation|interpolation|newton|raphson|runge)\b",
+    re.I,
+)
+PROGRAMMING_RE = re.compile(
+    r"\b(program(?:ming)?|algorithm|code|coding|c\+\+|python|java|javascript|sql|pointer|struct(?:ure)?|linked list|tree|graph|stack|queue|sorting|searching|recursion|array|function|class|oop|object[- ]oriented|api|database|thread|process|deadlock|scheduling|compiler|parser|git|linux|shell|html|css|react|node)\b",
+    re.I,
+)
+PRACTICAL_RE = re.compile(
+    r"\b(lab(?:oratory)?|practical|experiment|viva|workshop|demo(?:nstration)?|calibration|measurement|oscilloscope|circuit assembly|simulation|matlab|cad|autocad|project|mini[- ]project|fabrication|welding|testing|titration|spectrophotometer)\b",
+    re.I,
+)
+
+MODULE_HEADER_RE = re.compile(
+    r"^\s*(?:module|unit|chapter|section|part|week)\s*[-:#.]?\s*([IVXLC]+|\d+)\s*[-:.)]?\s*(.*)$",
+    re.I,
+)
+TOPIC_BULLET_RE = re.compile(r"^\s*(?:[-*•▪◦‣]|\d+(?:\.\d+)*[.)]|[a-zA-Z][.)])\s+(.+)$")
+
+
+def _clean_text(s: str) -> str:
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    s = re.sub(r"[ \t\x0b\x0c]+", " ", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
+
+
+def _decode_pdf_literal(raw: bytes) -> str:
+    """Decode PDF literal string bytes including escapes and UTF-16BE BOM."""
+    out = bytearray()
+    i = 0
+    n = len(raw)
+    while i < n:
+        b = raw[i]
+        if b == 0x5C and i + 1 < n:  # backslash escape
+            nxt = raw[i + 1]
+            mapping = {
+                ord("n"): 0x0A,
+                ord("r"): 0x0D,
+                ord("t"): 0x09,
+                ord("b"): 0x08,
+                ord("f"): 0x0C,
+                ord("("): 0x28,
+                ord(")"): 0x29,
+                ord("\\"): 0x5C,
+            }
+            if nxt in mapping:
+                out.append(mapping[nxt])
+                i += 2
+                continue
+            if nxt in (0x0D, 0x0A):
+                i += 2
+                if nxt == 0x0D and i < n and raw[i] == 0x0A:
+                    i += 1
+                continue
+            if 48 <= nxt <= 55:  # octal escape
+                oct_digits = raw[i + 1 : i + 4]
+                m = re.match(rb"^[0-7]{1,3}", oct_digits)
+                if m:
+                    out.append(int(m.group(0), 8) & 0xFF)
+                    i += 1 + len(m.group(0))
+                    continue
+            out.append(nxt)
+            i += 2
+        else:
+            out.append(b)
+            i += 1
+    if out.startswith(b"\xfe\xff"):
+        try:
+            return out[2:].decode("utf-16-be", errors="replace")
+        except Exception:
+            pass
+    try:
+        return out.decode("utf-8")
+    except UnicodeDecodeError:
+        return out.decode("latin-1", errors="replace")
+
+
+def _decode_pdf_hex(hex_bytes: bytes) -> str:
+    cleaned = re.sub(rb"[^0-9A-Fa-f]", b"", hex_bytes)
+    if len(cleaned) % 2 == 1:
+        cleaned += b"0"
+    try:
+        raw = bytes.fromhex(cleaned.decode("ascii"))
+    except Exception:
+        return ""
+    if raw.startswith(b"\xfe\xff"):
+        return raw[2:].decode("utf-16-be", errors="replace")
+    return raw.decode("latin-1", errors="replace")
+
+
+def _extract_text_from_pdf_stream(stream_data: bytes) -> str:
+    """Extract text operators (Tj, TJ, ', \") inside BT..ET blocks of a PDF content stream."""
+    chunks: list[str] = []
+    # Find BT ... ET sections; if none exist, scan entire decompressed stream if it looks like PDF text ops
+    blocks = re.findall(rb"\bBT\b(.*?)\bET\b", stream_data, re.S)
+    if not blocks:
+        if b"Tj" in stream_data or b"TJ" in stream_data:
+            blocks = [stream_data]
+        else:
+            return ""
+
+    # Regex matching PDF literal string (...), hex string <...>, TJ array [...], or T* / Td line breaks
+    token_re = re.compile(
+        rb"(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>)\s*(Tj|'|\"|)\s*|"
+        rb"\[((?:[^\[\]]|\((?:\\.|[^\\()])*\))*)\]\s*TJ|"
+        rb"(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Td|"
+        rb"(T\*)"
+    )
+
+    for block in blocks:
+        line_parts: list[str] = []
+        for m in token_re.finditer(block):
+            lit, op, tj_arr, _dx, dy, tstar = m.groups()
+            if lit is not None and op in (b"Tj", b"'", b'"'):
+                txt = _decode_pdf_literal(lit[1:-1]) if lit.startswith(b"(") else _decode_pdf_hex(lit[1:-1])
+                if txt:
+                    if op in (b"'", b'"') and line_parts:
+                        chunks.append("".join(line_parts).strip())
+                        line_parts = []
+                    line_parts.append(txt)
+            elif tj_arr is not None:
+                arr_parts: list[str] = []
+                for am in re.finditer(rb"\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>|(-?\d+(?:\.\d+)?)", tj_arr):
+                    raw_tok = am.group(0)
+                    num_tok = am.group(1)
+                    if num_tok is not None:
+                        try:
+                            if float(num_tok) < -180:
+                                arr_parts.append(" ")
+                        except ValueError:
+                            pass
+                    elif raw_tok.startswith(b"("):
+                        arr_parts.append(_decode_pdf_literal(raw_tok[1:-1]))
+                    elif raw_tok.startswith(b"<"):
+                        arr_parts.append(_decode_pdf_hex(raw_tok[1:-1]))
+                if arr_parts:
+                    line_parts.append("".join(arr_parts))
+            elif dy is not None:
+                try:
+                    if abs(float(dy)) > 1.0 and line_parts:
+                        chunks.append("".join(line_parts).strip())
+                        line_parts = []
+                except ValueError:
+                    pass
+            elif tstar is not None and line_parts:
+                chunks.append("".join(line_parts).strip())
+                line_parts = []
+        if line_parts:
+            chunks.append("".join(line_parts).strip())
+    return "\n".join(c for c in chunks if c)
+
+
+def _decompress_stream(dict_part: bytes, body: bytes) -> tuple[bytes, str | None]:
+    if b"/FlateDecode" in dict_part or b"/Fl" in dict_part:
+        for wbits in (15, -15, 31):
+            try:
+                return zlib.decompress(body, wbits), None
+            except zlib.error:
+                continue
+        return b"", "FlateDecode decompression failed"
+    if b"/DCTDecode" in dict_part or b"/JPXDecode" in dict_part or b"/JBIG2Decode" in dict_part or b"/CCITTFaxDecode" in dict_part:
+        return b"", "IMAGE_STREAM"
+    return body, None
+
+
+def _run_tesseract(file_path: Path) -> str | None:
+    cmd = os.environ.get("TESSERACT_CMD", "").strip() or shutil.which("tesseract")
+    if not cmd:
+        return None
+    try:
+        res = subprocess.run(
+            [cmd, str(file_path), "stdout", "--psm", "6"],
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return _clean_text(res.stdout)
+    except Exception:
+        return None
+    return None
+
+
+def extract_pdf(file_path: Path) -> dict[str, Any]:
+    raw = file_path.read_bytes()
+    warnings: list[str] = []
+
+    if not raw.startswith(b"%PDF") and b"%PDF" not in raw[:1024]:
+        warnings.append("File header does not look like a standard PDF.")
+
+    # Count /Type /Page objects (excluding /Pages)
+    page_objs = re.findall(rb"/Type\s*/Page\b(?!s)", raw)
+    declared_pages = len(page_objs)
+
+    # Extract streams associated with content (ignore pure image XObjects)
+    pages_text: list[str] = []
+    image_stream_count = 0
+    unreadable_streams = 0
+    stream_pattern = re.compile(rb"<<(.*?)>>\s*stream\r?\n(.*?)\r?\n?endstream", re.S)
+
+    content_index = 0
+    for m in stream_pattern.finditer(raw):
+        dict_part, body = m.group(1), m.group(2)
+        if b"/Subtype" in dict_part and b"/Image" in dict_part:
+            image_stream_count += 1
+            continue
+        if b"/Subtype" in dict_part and b"/Form" not in dict_part and b"/XML" in dict_part:
+            continue
+        data, err = _decompress_stream(dict_part, body)
+        if err == "IMAGE_STREAM":
+            image_stream_count += 1
+            continue
+        if err:
+            unreadable_streams += 1
+            continue
+        txt = _extract_text_from_pdf_stream(data)
+        # Filter out pure font cmap noise
+        readable_chars = sum(1 for ch in txt if ch.isalnum() or ch.isspace() or ch in ".,;:-()/+&")
+        if txt and len(txt) >= 3 and (readable_chars / max(len(txt), 1)) > 0.6:
+            content_index += 1
+            pages_text.append(_clean_text(txt))
+        elif b"/Contents" in dict_part or b"BT" in data:
+            content_index += 1
+            pages_text.append("")
+            warnings.append(f"Page/stream {content_index} contained no readable text (may be scanned or custom-encoded font).")
+
+    # Compare extracted non-empty streams against declared pages
+    page_count = max(declared_pages, len(pages_text), 1 if (declared_pages or pages_text) else 0)
+    non_empty_pages = [p for p in pages_text if p.strip()]
+
+    if unreadable_streams > 0:
+        warnings.append(f"{unreadable_streams} compressed PDF stream(s) could not be decompressed.")
+
+    if declared_pages > 0 and len(non_empty_pages) < declared_pages:
+        missing = declared_pages - len(non_empty_pages)
+        warnings.append(
+            f"Detected {declared_pages} page(s), extracted readable text from {len(non_empty_pages)}. "
+            f"{missing} page(s) appear blank, scanned, or use unsupported font encoding — please review manually or enable OCR."
+        )
+
+    if not non_empty_pages and (image_stream_count > 0 or declared_pages > 0):
+        # Attempt OCR fallback flag
+        warnings.append(
+            "This PDF appears to be scanned/image-only or uses embedded CID fonts without extractable text. "
+            "Configure GEMINI_API_KEY (multimodal OCR) or install Tesseract OCR, or paste/edit topics manually."
+        )
+
+    if declared_pages == 0 and not non_empty_pages:
+        warnings.append("No text could be extracted from this PDF.")
+
+    # Format page-labeled text
+    labeled_pages: list[dict[str, str]] = []
+    if pages_text:
+        for idx, pt in enumerate(pages_text, 1):
+            labeled_pages.append({"label": f"Page {idx}", "text": pt})
+    elif declared_pages:
+        for idx in range(1, declared_pages + 1):
+            labeled_pages.append({"label": f"Page {idx}", "text": ""})
+
+    full_text = "\n\n".join(
+        f"--- {p['label']} ---\n{p['text']}" for p in labeled_pages if p["text"].strip()
+    )
+
+    if not full_text.strip():
+        status = "needs_ocr"
+    elif warnings:
+        status = "partial"
+    else:
+        status = "extracted"
+
+    return {
+        "text": full_text,
+        "pages": labeled_pages,
+        "page_count": page_count,
+        "warnings": warnings,
+        "status": status,
+        "method": "native_pdf_parser",
+        "image_stream_count": image_stream_count,
+    }
+
+
+def extract_docx(file_path: Path) -> dict[str, Any]:
+    warnings: list[str] = []
+    paragraphs: list[str] = []
+    try:
+        with zipfile.ZipFile(file_path, "r") as zf:
+            if "word/document.xml" not in zf.namelist():
+                return {
+                    "text": "",
+                    "pages": [],
+                    "page_count": 0,
+                    "warnings": ["DOCX archive is missing word/document.xml."],
+                    "status": "failed",
+                    "method": "docx_xml",
+                }
+            xml_data = zf.read("word/document.xml")
+            root = ET.fromstring(xml_data)
+            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+            for elem in root.iter():
+                tag = elem.tag.split("}")[-1]
+                if tag == "p":
+                    texts = [t.text for t in elem.findall(".//w:t", ns) if t.text]
+                    line = "".join(texts).strip()
+                    if line:
+                        paragraphs.append(line)
+            media = [n for n in zf.namelist() if n.startswith("word/media/")]
+            if media:
+                warnings.append(
+                    f"Document contains {len(media)} embedded image(s); text inside images is not extracted without OCR."
+                )
+    except Exception as exc:
+        return {
+            "text": "",
+            "pages": [],
+            "page_count": 0,
+            "warnings": [f"Failed to read DOCX file: {exc}"],
+            "status": "failed",
+            "method": "docx_xml",
+        }
+
+    full_text = _clean_text("\n".join(paragraphs))
+    if not full_text:
+        warnings.append("No readable text found inside DOCX file.")
+    return {
+        "text": full_text,
+        "pages": [{"label": "Document", "text": full_text}] if full_text else [],
+        "page_count": max(1, len(paragraphs) // 25 + 1) if full_text else 0,
+        "warnings": warnings,
+        "status": "partial" if warnings and full_text else ("extracted" if full_text else "needs_ocr"),
+        "method": "docx_xml",
+    }
+
+
+def extract_pptx(file_path: Path) -> dict[str, Any]:
+    warnings: list[str] = []
+    pages: list[dict[str, str]] = []
+    try:
+        with zipfile.ZipFile(file_path, "r") as zf:
+            slide_names = sorted(
+                (n for n in zf.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)),
+                key=lambda n: int(re.search(r"slide(\d+)\.xml", n).group(1)),
+            )
+            if not slide_names:
+                return {
+                    "text": "",
+                    "pages": [],
+                    "page_count": 0,
+                    "warnings": ["PPTX archive contains no slide XML files."],
+                    "status": "failed",
+                    "method": "pptx_xml",
+                }
+            for sname in slide_names:
+                snum = re.search(r"slide(\d+)\.xml", sname).group(1)
+                root = ET.fromstring(zf.read(sname))
+                texts = [e.text.strip() for e in root.iter() if e.tag.endswith("}t") and e.text and e.text.strip()]
+                # Also check speaker notes if present
+                notes_name = f"ppt/notesSlides/notesSlide{snum}.xml"
+                notes_texts: list[str] = []
+                if notes_name in zf.namelist():
+                    nroot = ET.fromstring(zf.read(notes_name))
+                    notes_texts = [e.text.strip() for e in nroot.iter() if e.tag.endswith("}t") and e.text and e.text.strip()]
+                combined = "\n".join(texts)
+                if notes_texts:
+                    combined += ("\nNotes: " if combined else "Notes: ") + " ".join(notes_texts)
+                combined = _clean_text(combined)
+                pages.append({"label": f"Slide {snum}", "text": combined})
+                if not combined:
+                    warnings.append(f"Slide {snum} had no extractable text (possibly image-only).")
+    except Exception as exc:
+        return {
+            "text": "",
+            "pages": [],
+            "page_count": 0,
+            "warnings": [f"Failed to read PPTX file: {exc}"],
+            "status": "failed",
+            "method": "pptx_xml",
+        }
+
+    full_text = "\n\n".join(f"--- {p['label']} ---\n{p['text']}" for p in pages if p["text"].strip())
+    return {
+        "text": full_text,
+        "pages": pages,
+        "page_count": len(pages),
+        "warnings": warnings,
+        "status": "partial" if warnings and full_text else ("extracted" if full_text else "needs_ocr"),
+        "method": "pptx_xml",
+    }
+
+
+def extract_text_file(file_path: Path) -> dict[str, Any]:
+    raw = file_path.read_bytes()
+    warnings: list[str] = []
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1", errors="replace")
+        warnings.append("File was not valid UTF-8; decoded using Latin-1 fallback.")
+    text = _clean_text(text)
+    if not text:
+        warnings.append("File appears to be empty.")
+    return {
+        "text": text,
+        "pages": [{"label": "Section 1", "text": text}] if text else [],
+        "page_count": 1 if text else 0,
+        "warnings": warnings,
+        "status": "extracted" if text else "needs_review",
+        "method": "plain_text",
+    }
+
+
+def extract_image_file(file_path: Path) -> dict[str, Any]:
+    ocr_text = _run_tesseract(file_path)
+    if ocr_text:
+        return {
+            "text": ocr_text,
+            "pages": [{"label": "Image (OCR)", "text": ocr_text}],
+            "page_count": 1,
+            "warnings": ["Extracted via local Tesseract OCR — please verify technical terms and equations."],
+            "status": "partial",
+            "method": "tesseract_ocr",
+        }
+    return {
+        "text": "",
+        "pages": [{"label": "Image", "text": ""}],
+        "page_count": 1,
+        "warnings": [
+            "Image upload saved, but OCR is not available locally (no Tesseract or GEMINI_API_KEY configured). "
+            "Add GEMINI_API_KEY in .env or install Tesseract to auto-extract text from scanned notes, or enter topics manually."
+        ],
+        "status": "needs_ocr",
+        "method": "ocr_unavailable",
+    }
+
+
+def extract_document(file_path: Path, filename: str) -> dict[str, Any]:
+    ext = Path(filename).suffix.lower()
+    if ext == ".pdf":
+        return extract_pdf(file_path)
+    if ext == ".docx":
+        return extract_docx(file_path)
+    if ext == ".pptx":
+        return extract_pptx(file_path)
+    if ext in (".txt", ".md", ".csv", ".json"):
+        return extract_text_file(file_path)
+    if ext in (".png", ".jpg", ".jpeg", ".webp"):
+        return extract_image_file(file_path)
+    return {
+        "text": "",
+        "pages": [],
+        "page_count": 0,
+        "warnings": [f"Unsupported file format '{ext or 'unknown'}'. Upload PDF, PPTX, DOCX, TXT, MD, CSV, or image files."],
+        "status": "unsupported",
+        "method": "none",
+    }
+
+
+def classify_topic_type(title: str, context: str = "") -> str:
+    combined = f"{title} {context}"
+    if PRACTICAL_RE.search(combined):
+        return "practical"
+    if PROGRAMMING_RE.search(combined):
+        return "programming"
+    if DERIVATION_RE.search(combined):
+        return "derivation"
+    if NUMERICAL_RE.search(combined):
+        return "numerical"
+    return "concept"
+
+
+def estimate_topic_minutes(topic_type: str, subtopic_count: int) -> int:
+    base = {
+        "concept": 40,
+        "numerical": 55,
+        "derivation": 60,
+        "programming": 60,
+        "practical": 50,
+    }.get(topic_type, 45)
+    extra = min(subtopic_count, 5) * 10
+    return min(120, max(25, base + extra))
+
+
+def estimate_topic_difficulty(title: str, topic_type: str) -> int:
+    if topic_type in ("derivation", "numerical"):
+        return 4
+    if topic_type == "programming":
+        return 3
+    if re.search(r"\b(quantum|relativity|eigen|fourier|laplace|compiler|deadlock|concurrency|neural|stochastic|advanced)\b", title, re.I):
+        return 4
+    if re.search(r"\b(introduction|overview|basics|fundamentals|history|scope|definition)\b", title, re.I):
+        return 2
+    return 3
+
+
+def _split_inline_topics(line: str) -> list[str]:
+    """Split a dense syllabus paragraph separated by semicolons/commas into clean topics."""
+    if ";" in line:
+        parts = [p.strip(" .;-•") for p in line.split(";")]
+    elif line.count(",") >= 3:
+        parts = [p.strip(" .;-•") for p in line.split(",")]
+    else:
+        return [line.strip(" .;-•")]
+    return [p for p in parts if len(p) >= 3 and len(p) <= 140]
+
+
+def parse_syllabus_heuristic(text: str, doc_type: str = "syllabus") -> dict[str, Any]:
+    """Deterministically structure extracted text into modules, topics, subtopics, and prerequisites."""
+    if not text or not text.strip():
+        return {"modules": [], "warnings": ["No text available to extract syllabus topics from."]}
+
+    lines = [ln.strip() for ln in text.splitlines()]
+    modules: list[dict[str, Any]] = []
+    current_module: dict[str, Any] | None = None
+    warnings: list[str] = []
+    evidence = "pyq" if doc_type == "pyq" else ("official" if doc_type in ("syllabus", "academic_calendar", "exam_timetable") else "estimated")
+
+    def ensure_module(title: str, number: int) -> dict[str, Any]:
+        nonlocal current_module
+        mod = {"module_number": number, "title": title.strip(" :-–—") or f"Module {number}", "description": "", "topics": []}
+        modules.append(mod)
+        current_module = mod
+        return mod
+
+    for raw_line in lines:
+        if not raw_line or raw_line.startswith("--- Page ") or raw_line.startswith("--- Slide "):
+            continue
+        if re.match(r"^(course objectives?|course outcomes?|textbooks?|references?|grading|evaluation)\b", raw_line, re.I):
+            # Stop collecting topics under reference/textbook sections
+            if re.match(r"^(textbooks?|references?|recommended books?)\b", raw_line, re.I):
+                current_module = None
+            continue
+
+        hm = MODULE_HEADER_RE.match(raw_line)
+        if hm:
+            raw_num, raw_title = hm.group(1), hm.group(2)
+            # Parse Roman or integer number
+            if raw_num.isdigit():
+                mnum = int(raw_num)
+            else:
+                roman_map = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
+                mnum = roman_map.get(raw_num.upper(), len(modules) + 1)
+            # Handle "Module 1: Matrices - Eigenvalues, Rank" where header already packs topics
+            if raw_title and (":" in raw_title or ";" in raw_title):
+                head, rest = re.split(r"[:;]", raw_title, maxsplit=1)
+                mod = ensure_module(head.strip(), mnum)
+                for chunk in _split_inline_topics(rest):
+                    _append_topic(mod, chunk, evidence)
+            else:
+                ensure_module(raw_title.strip() or f"Module {mnum}", mnum)
+            continue
+
+        if current_module is None:
+            if len(modules) == 0 and len(raw_line) >= 5 and len(raw_line) <= 180:
+                ensure_module("General / Extracted Topics", 1)
+            else:
+                continue
+
+        bm = TOPIC_BULLET_RE.match(raw_line)
+        candidate = bm.group(1).strip() if bm else raw_line
+        if len(candidate) < 4 or len(candidate) > 360:
+            continue
+        if re.match(r"^(hours?|credits?|lectures?|note:|marks?:)\s*\d*", candidate, re.I) and len(candidate) < 25:
+            continue
+
+        # Handle "Topic: subtopic1, subtopic2" format
+        if ":" in candidate and len(candidate.split(":", 1)[0]) < 65:
+            head, tail = candidate.split(":", 1)
+            subtopics = [s.strip(" .;-") for s in re.split(r"[,;]", tail) if 2 <= len(s.strip(" .;-")) <= 90]
+            _append_topic(current_module, head.strip(" .-"), evidence, subtopics=subtopics)
+        else:
+            for chunk in _split_inline_topics(candidate):
+                _append_topic(current_module, chunk, evidence)
+
+    # Deduplicate empty modules
+    modules = [m for m in modules if m["topics"]]
+    for idx, m in enumerate(modules, 1):
+        if not m["module_number"]:
+            m["module_number"] = idx
+        # Deduplicate topics within module while keeping order
+        seen: set[str] = set()
+        unique_topics = []
+        for t in m["topics"]:
+            key = t["title"].lower().strip()
+            if key not in seen:
+                seen.add(key)
+                unique_topics.append(t)
+        m["topics"] = unique_topics[:25]
+        # Link sequential prerequisites inside a module
+        for ti, t in enumerate(m["topics"]):
+            t["recommended_order"] = ti + 1
+            if ti > 0 and t["topic_type"] in ("derivation", "numerical", "programming", "practical"):
+                t["prerequisite_title"] = m["topics"][ti - 1]["title"]
+            else:
+                t["prerequisite_title"] = None
+
+    if not modules:
+        warnings.append(
+            "Could not automatically identify structured Module/Unit headings. "
+            "You can add modules and topics manually or configure an AI API key for deeper extraction."
+        )
+
+    return {"modules": modules, "warnings": warnings}
+
+
+def _append_topic(
+    mod: dict[str, Any],
+    title: str,
+    evidence: str,
+    subtopics: list[str] | None = None,
+) -> None:
+    clean_title = re.sub(r"\s+", " ", title).strip(" .;-•:")
+    if len(clean_title) < 3 or len(clean_title) > 150:
+        return
+    subs = subtopics or []
+    t_type = classify_topic_type(clean_title, " ".join(subs))
+    mod["topics"].append(
+        {
+            "title": clean_title,
+            "subtopics": subs[:12],
+            "topic_type": t_type,
+            "estimated_minutes": estimate_topic_minutes(t_type, len(subs)),
+            "difficulty": estimate_topic_difficulty(clean_title, t_type),
+            "weightage_source": evidence,
+            "weightage_score": 1.25 if evidence == "pyq" else 1.0,
+            "prerequisite_title": None,
+        }
+    )
+
+
+def chunk_text(text: str, max_chars: int = 750, overlap: int = 120) -> list[dict[str, str]]:
+    """Split extracted document text into overlapping chunks for grounded mentor retrieval."""
+    if not text or not text.strip():
+        return []
+    chunks: list[dict[str, str]] = []
+    # Split on page/slide markers first
+    sections = re.split(r"(--- (?:Page|Slide|Section|Document|Image)[^-\n]*---)", text)
+    current_label = "Document"
+    for seg in sections:
+        seg = seg.strip()
+        if not seg:
+            continue
+        m = re.match(r"^---\s*(.+?)\s*---$", seg)
+        if m:
+            current_label = m.group(1)
+            continue
+        pos = 0
+        while pos < len(seg):
+            end = min(len(seg), pos + max_chars)
+            piece = seg[pos:end].strip()
+            if len(piece) >= 20:
+                chunks.append({"page_label": current_label, "content": piece})
+            if end >= len(seg):
+                break
+            pos = max(pos + 1, end - overlap)
+    return chunks[:200]

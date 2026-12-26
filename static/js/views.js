@@ -1,0 +1,1270 @@
+// Campus OS — View renderers for all 9 navigation sections, Auth & Onboarding
+
+import { ICONS, addDaysISO, esc, fmtDateShort, fmtMinutes, renderMarkdownLight, todayISO } from "./api.js";
+import { gpaTrendChart, progressRing, weeklyBarChart } from "./charts.js";
+
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+export function renderAuthView(mode = "login") {
+  return `
+    <div class="auth-shell">
+      <div class="auth-hero">
+        <div class="auth-hero-brand">
+          <div class="brand-mark"><img src="/icon.svg" alt="Campus OS" /></div>
+          <span>Campus OS</span>
+        </div>
+        <div>
+          <h1>Upload your syllabus.<br/>Set your target.<br/>Know what to study every day.</h1>
+          <p>An AI-powered academic command centre built for engineering students — turning messy syllabus PDFs, timetables, deadlines, and exams into a realistic daily study plan.</p>
+          <div class="auth-points">
+            <div class="auth-point">${ICONS.upload} <span>Extract structured modules & topics from PDFs, PPTX, DOCX & notes with page-level warnings.</span></div>
+            <div class="auth-point">${ICONS.planner} <span>Adaptive daily planner that redistributes missed sessions instead of overloading tomorrow.</span></div>
+            <div class="auth-point">${ICONS.analytics} <span>Configurable SGPA/CGPA tracker, exam countdowns & syllabus-grounded AI mentor.</span></div>
+          </div>
+        </div>
+        <div class="auth-hero-foot">Cloud-synced via Supabase Auth, Postgres Row Level Security & private Storage — nothing lives on your PC.</div>
+      </div>
+      <div class="auth-panel">
+        <div class="auth-card">
+          <h2>${mode === "login" ? "Welcome back" : "Create your account"}</h2>
+          <p class="muted">${mode === "login" ? "Sign in to open your academic workspace." : "Start organizing your semester in under 2 minutes."}</p>
+          <div class="auth-tabs">
+            <button type="button" class="auth-tab ${mode === "login" ? "active" : ""}" data-auth-mode="login">Sign In</button>
+            <button type="button" class="auth-tab ${mode === "register" ? "active" : ""}" data-auth-mode="register">Create Account</button>
+          </div>
+          <form id="auth-form" class="stack" data-mode="${mode}">
+            ${mode === "register" ? `
+              <div class="field">
+                <label for="auth-name">Full Name</label>
+                <input id="auth-name" name="name" class="input" required placeholder="e.g. Aarav Patel" autocomplete="name" />
+              </div>` : ""}
+            <div class="field">
+              <label for="auth-email">University Email</label>
+              <input id="auth-email" name="email" type="email" class="input" required placeholder="you@university.edu" autocomplete="email" />
+            </div>
+            <div class="field">
+              <label for="auth-password">Password</label>
+              <input id="auth-password" name="password" type="password" class="input" required minlength="6" placeholder="At least 6 characters" autocomplete="${mode === "login" ? "current-password" : "new-password"}" />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;margin-top:4px;">
+              ${mode === "login" ? "Sign In to Campus OS" : "Create Account & Continue"}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderOnboardingView(state) {
+  const step = state.onboardStep || 1;
+  const draft = state.onboardDraft || {};
+  const presets = state.gradingPresets || {};
+  const presetKey = draft.grading_preset || "kjsce_10";
+  const maxPts = (presets[presetKey] && presets[presetKey].max_points) || (state.profile?.grading_scale?.max_points) || 10.0;
+  const subjectsDraft = draft.initial_subjects || [];
+
+  let bodyHtml = "";
+  if (step === 1) {
+    bodyHtml = `
+      <h2 style="font-size:21px;letter-spacing:-0.02em;">Set up your academic profile</h2>
+      <p class="form-hint mt-1 mb-3">Optional details can be skipped now and completed anytime in Settings.</p>
+      <div class="form-grid">
+        <div class="field" style="grid-column:1/-1;">
+          <label>University / College Name</label>
+          <input class="input" data-ob="college_name" value="${esc(draft.college_name || "")}" placeholder="e.g. State University / Institute of Technology" />
+        </div>
+        <div class="field">
+          <label>Degree</label>
+          <input class="input" data-ob="degree" value="${esc(draft.degree || "B.Tech / B.E.")}" placeholder="B.S. / B.Tech / M.S." />
+        </div>
+        <div class="field">
+          <label>Branch / Major</label>
+          <input class="input" data-ob="branch" value="${esc(draft.branch || "")}" placeholder="e.g. Computer Engineering" />
+        </div>
+        <div class="field">
+          <label>Current Year</label>
+          <input class="input" type="number" min="1" max="6" data-ob="year" value="${esc(draft.year || 1)}" />
+        </div>
+        <div class="field">
+          <label>Current Semester</label>
+          <input class="input" type="number" min="1" max="12" data-ob="semester" value="${esc(draft.semester || 1)}" />
+        </div>
+      </div>
+    `;
+  } else if (step === 2) {
+    bodyHtml = `
+      <h2 style="font-size:21px;letter-spacing:-0.02em;">Academic targets & study capacity</h2>
+      <p class="form-hint mt-1 mb-3">Campus OS uses these rules to pace your daily plan realistically. Targets guide planning and never guarantee specific grades.</p>
+      <div class="form-grid">
+        <div class="field" style="grid-column:1/-1;">
+          <label>University Grading System (editable later in Settings)</label>
+          <select class="select" data-ob="grading_preset">
+            <option value="kjsce_10" ${presetKey === "kjsce_10" ? "selected" : ""}>KJSCE 10-Point Grading System (AP/AA=10, AB=9 … FF=0)</option>
+            <option value="cbcs_10" ${presetKey === "cbcs_10" ? "selected" : ""}>10-Point Engineering CBCS (O=10 … F=0)</option>
+            <option value="us_4_0" ${presetKey === "us_4_0" ? "selected" : ""}>US 4.0 GPA Scale (A=4.0 … F=0.0)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Target SGPA (max ${maxPts})</label>
+          <input class="input" type="number" step="0.05" min="0" max="${maxPts}" data-ob="target_sgpa" value="${esc(draft.target_sgpa ?? (maxPts === 10 ? 9.5 : 3.8))}" />
+        </div>
+        <div class="field">
+          <label>Previous Semester SGPA (optional)</label>
+          <input class="input" type="number" step="0.05" min="0" max="${maxPts}" data-ob="previous_sgpa" value="${esc(draft.previous_sgpa ?? "")}" placeholder="Leave blank if first semester" />
+        </div>
+        <div class="field">
+          <label>Weekday Self-Study Hours / Day</label>
+          <input class="input" type="number" step="0.5" min="0.5" max="12" data-ob="daily_study_hours" value="${esc(draft.daily_study_hours ?? 3.5)}" />
+        </div>
+        <div class="field">
+          <label>Weekend Self-Study Hours / Day</label>
+          <input class="input" type="number" step="0.5" min="0.5" max="14" data-ob="weekend_study_hours" value="${esc(draft.weekend_study_hours ?? 5.0)}" />
+        </div>
+        <div class="field" style="grid-column:1/-1;">
+          <label>Preferred Study Timing</label>
+          <select class="select" data-ob="preferred_timing">
+            <option value="morning" ${draft.preferred_timing === "morning" ? "selected" : ""}>Early Morning (06:00+)</option>
+            <option value="afternoon" ${draft.preferred_timing === "afternoon" ? "selected" : ""}>Afternoon (14:00+)</option>
+            <option value="evening" ${(draft.preferred_timing || "evening") === "evening" ? "selected" : ""}>Evening (18:00+)</option>
+            <option value="night" ${draft.preferred_timing === "night" ? "selected" : ""}>Night (20:30+)</option>
+          </select>
+        </div>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <h2 style="font-size:21px;letter-spacing:-0.02em;">Add your subjects & upcoming exams</h2>
+      <p class="form-hint mt-1 mb-3">Optional — you can also add subjects, upload syllabus PDFs, and configure your weekly college timetable right after onboarding.</p>
+      <div class="form-grid mb-2" style="grid-template-columns:1.4fr 0.7fr 0.9fr auto;align-items:end;">
+        <div class="field"><label>Subject Name</label><input id="ob-sub-name" class="input" placeholder="e.g. Engineering Mathematics" /></div>
+        <div class="field"><label>Credits</label><input id="ob-sub-credits" type="number" step="0.5" min="0.5" value="3" class="input" /></div>
+        <div class="field"><label>Exam Date</label><input id="ob-sub-exam" type="date" class="input" /></div>
+        <button type="button" class="btn btn-primary" data-action="ob-add-subject">${ICONS.plus} Add</button>
+      </div>
+      <div class="stack-sm mt-2">
+        ${subjectsDraft.length ? subjectsDraft.map((s, idx) => `
+          <div class="row-between" style="padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-subtle);">
+            <div><strong>${esc(s.name)}</strong> <span class="badge">${esc(s.credits)} cr</span> ${s.exam_date ? `<span class="badge badge-info">Exam ${esc(s.exam_date)}</span>` : ""}</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="ob-rm-subject" data-idx="${idx}">${ICONS.trash}</button>
+          </div>
+        `).join("") : `<div class="empty-state" style="padding:18px;">No subjects added yet — click Add above or skip straight to the Dashboard.</div>`}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="onboard-shell">
+      <div class="onboard-card">
+        <div class="onboard-steps">
+          <div class="onboard-dot ${step >= 1 ? "active" : ""}"></div>
+          <div class="onboard-dot ${step >= 2 ? "active" : ""}"></div>
+          <div class="onboard-dot ${step >= 3 ? "active" : ""}"></div>
+        </div>
+        <div class="onboard-body">${bodyHtml}</div>
+        <div class="onboard-foot">
+          <div>
+            ${step > 1 ? `<button type="button" class="btn" data-action="ob-prev">Back</button>` : `<button type="button" class="btn btn-ghost" data-action="ob-skip">Skip for now</button>`}
+          </div>
+          <div class="row">
+            ${step < 3
+              ? `<button type="button" class="btn btn-primary" data-action="ob-next">Next Step</button>`
+              : `<button type="button" class="btn btn-primary" data-action="ob-finish">Finish & Open Dashboard</button>`}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderDashboard(state) {
+  const a = state.analytics || {};
+  const verdict = a.verdict || { status: "getting_started", label: "Getting Started", message: "Upload your syllabus to activate smart daily planning." };
+  const todayPlan = (state.sessions || []).filter((s) => s.plan_date === todayISO());
+  const todayMin = todayPlan.reduce((sum, s) => sum + Number(s.duration_minutes || 0), 0);
+  const doneMin = todayPlan.filter((s) => s.status === "completed").reduce((sum, s) => sum + Number(s.duration_minutes || 0), 0);
+  const scaleMax = a.gpa?.max_points || state.profile?.grading_scale?.max_points || 4.0;
+  const upcomingExams = a.upcoming_exams || [];
+  const upcomingAssignments = (state.assignments || []).filter((x) => x.status !== "completed").slice(0, 5);
+  const missedCount = a.missed_sessions || 0;
+
+  return `
+    <div class="stack">
+      <div class="hero-banner ${esc(verdict.status)}">
+        <div>
+          <span class="badge ${verdict.status === "on_track" ? "badge-success" : verdict.status === "at_risk" ? "badge-danger" : verdict.status === "needs_focus" ? "badge-warning" : "badge-accent"}">
+            Am I academically on track? · ${esc(verdict.label)}
+          </span>
+          <h2>${verdict.score != null ? `Readiness Score: ${verdict.score}/100` : `Welcome, ${esc((state.user?.name || "Student").split(" ")[0])}`}</h2>
+          <p>${esc(verdict.message)}</p>
+        </div>
+        <div class="row-wrap">
+          ${missedCount > 0 ? `<button class="btn btn-danger" data-action="reschedule-missed">${ICONS.refresh} Reschedule ${missedCount} Missed</button>` : ""}
+          <button class="btn" data-action="open-upload">${ICONS.upload} Upload Syllabus</button>
+          <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate Daily Plan</button>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="stat-card">
+          <div class="stat-label">Today's Study Target</div>
+          <div class="stat-value">${fmtMinutes(doneMin)} <span style="font-size:14px;font-weight:500;color:var(--text-muted);">/ ${fmtMinutes(todayMin)}</span></div>
+          <div class="stat-foot">${todayPlan.filter((s) => s.status === "completed").length} of ${todayPlan.length} sessions completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Syllabus Completion</div>
+          <div class="stat-value">${a.syllabus?.percent ?? 0}%</div>
+          <div class="stat-foot">${a.syllabus?.completed_topics ?? 0}/${a.syllabus?.total_topics ?? 0} topics · ${a.syllabus?.needs_revision ?? 0} need revision</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Weekly Consistency</div>
+          <div class="stat-value">${a.weekly?.completion_rate ?? 0}%</div>
+          <div class="stat-foot">${fmtMinutes(a.weekly?.completed_minutes ?? 0)} done · ${a.weekly?.streak_days ?? 0}-day streak</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Target SGPA (${scaleMax} scale)</div>
+          <div class="stat-value">${a.gpa?.current_sgpa != null ? Number(a.gpa.current_sgpa).toFixed(2) : "—"}</div>
+          <div class="stat-foot">Target: ${Number(state.profile?.target_sgpa ?? scaleMax).toFixed(2)} · CGPA: ${a.gpa?.cgpa != null ? Number(a.gpa.cgpa).toFixed(2) : "—"}</div>
+        </div>
+      </div>
+
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Today's Study Plan · ${esc(fmtDateShort(todayISO()))}</div>
+              <div class="card-sub">Generated from your actual syllabus, deadlines & confidence ratings</div>
+            </div>
+            <button class="btn btn-sm" data-nav="planner">Open Planner</button>
+          </div>
+          ${todayPlan.length ? `
+            <div class="stack-sm">
+              ${todayPlan.map((s) => renderSessionRow(s)).join("")}
+            </div>
+          ` : `
+            <div class="empty-state">
+              <h3>No sessions scheduled for today</h3>
+              <p>Upload a syllabus under My Subjects or click Generate Daily Plan to turn your topics and deadlines into a balanced schedule.</p>
+              <div class="row-wrap" style="justify-content:center;">
+                <button class="btn" data-nav="subjects">Go to My Subjects</button>
+                <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate Plan</button>
+              </div>
+            </div>
+          `}
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Upcoming Examinations</div>
+              <button class="btn btn-sm btn-ghost" data-nav="exams">Manage</button>
+            </div>
+            ${upcomingExams.length ? `
+              <div class="stack-sm">
+                ${upcomingExams.slice(0, 4).map((e) => `
+                  <div class="row-between" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+                    <div style="min-width:0;">
+                      <div style="font-weight:600;font-size:13px;">${esc(e.title)}</div>
+                      <div class="form-hint">${esc(e.exam_date)} · ${esc(e.exam_type)}</div>
+                    </div>
+                    <span class="badge ${e.days_remaining <= 7 ? "badge-danger" : e.days_remaining <= 21 ? "badge-warning" : "badge-info"}">
+                      ${e.days_remaining === 0 ? "Today" : `${e.days_remaining}d left`}
+                    </span>
+                  </div>
+                `).join("")}
+              </div>
+            ` : `<div class="form-hint">No exams scheduled yet. Add exam dates to shift your planner into revision & PYQ mode automatically.</div>`}
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Upcoming Assignments</div>
+              <button class="btn btn-sm btn-ghost" data-nav="assignments">View All</button>
+            </div>
+            ${upcomingAssignments.length ? `
+              <div class="stack-sm">
+                ${upcomingAssignments.map((asg) => {
+                  const isOver = asg.due_date < todayISO();
+                  return `
+                    <div class="row-between" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+                      <div style="min-width:0;">
+                        <div style="font-weight:600;font-size:13px;">${esc(asg.title)}</div>
+                        <div class="form-hint">${esc(asg.subject_name || "General")} · ${esc(asg.assignment_type)} · ${fmtMinutes(asg.estimated_minutes)}</div>
+                      </div>
+                      <span class="badge ${isOver ? "badge-danger" : asg.priority === "high" ? "badge-warning" : ""}">${isOver ? "Overdue" : esc(asg.due_date)}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : `<div class="form-hint">No pending assignments right now.</div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Subject-wise Progress</div>
+            <div class="card-sub">Click any subject to inspect modules, confidence levels & uploaded documents</div>
+          </div>
+          <button class="btn btn-sm" data-action="open-add-subject">${ICONS.plus} Add Subject</button>
+        </div>
+        ${(state.subjects || []).length ? `
+          <div class="grid-3">
+            ${state.subjects.map((s) => `
+              <div class="subject-card" data-open-subject="${esc(s.id)}">
+                <div class="subject-stripe" style="background:${esc(s.color || "#4f46e5")};"></div>
+                <div class="row-between">
+                  <div>
+                    <div style="font-weight:700;font-size:14px;">${esc(s.name)}</div>
+                    <div class="form-hint">${esc(s.code || `${s.credits} credits`)} · Diff ${s.difficulty}/5</div>
+                  </div>
+                  ${progressRing(s.progress_percent, 46, 5, s.color || "var(--accent)")}
+                </div>
+                <div class="row-wrap mt-2">
+                  <span class="badge">${s.completed_topics}/${s.topic_count} topics</span>
+                  ${s.revision_topics > 0 ? `<span class="badge badge-warning">${s.revision_topics} revise</span>` : ""}
+                  ${s.days_to_exam != null ? `<span class="badge ${s.days_to_exam <= 10 ? "badge-danger" : "badge-info"}">${s.days_to_exam}d exam</span>` : ""}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        ` : `<div class="empty-state"><h3>Add your first subject</h3><p>Create your subjects, upload syllabus PDFs/PPTX/DOCX/notes, and track module-by-module mastery.</p><button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add Subject</button></div>`}
+      </div>
+    </div>
+  `;
+}
+
+function renderSessionRow(s) {
+  const isDone = s.status === "completed";
+  const isMissed = s.status === "missed" || (s.status === "planned" && s.plan_date < todayISO());
+  const taskColors = { learn: "badge-accent", practice: "badge-info", revision: "badge-warning", mock: "badge-danger", assignment: "badge-success" };
+  return `
+    <div class="session-item ${isDone ? "completed" : ""} ${isMissed && !isDone ? "missed" : ""}">
+      <button type="button" class="check-btn ${isDone ? "checked" : ""}" data-action="toggle-session" data-id="${esc(s.id)}" data-next="${isDone ? "planned" : "completed"}" title="Mark complete">
+        ${isDone ? ICONS.check : ""}
+      </button>
+      <div class="session-body">
+        <div class="row-between" style="align-items:flex-start;gap:8px;">
+          <div class="session-title">${esc(s.title)}</div>
+          <div class="row-wrap" style="gap:5px;">
+            <span class="badge ${taskColors[s.task_type] || ""}">${esc(s.task_type)}</span>
+            <span class="badge">${fmtMinutes(s.duration_minutes)}</span>
+            ${!isDone ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;" data-action="mark-session-missed" data-id="${esc(s.id)}" title="Mark missed for adaptive reschedule">Skip</button>` : ""}
+          </div>
+        </div>
+        <div class="session-meta">
+          ${s.subject_name ? `<span><span class="color-dot" style="background:${esc(s.subject_color || "#4f46e5")};"></span> ${esc(s.subject_name)}</span>` : ""}
+          ${s.start_time ? `<span>${esc(s.start_time)}</span>` : ""}
+          ${s.rescheduled_count > 0 ? `<span class="badge badge-warning">Rescheduled ×${s.rescheduled_count}</span>` : ""}
+          ${isMissed && !isDone ? `<span class="badge badge-danger">Needs Reschedule</span>` : ""}
+        </div>
+        ${s.learning_objectives ? `<div class="session-detail"><strong>Goal:</strong> ${esc(s.learning_objectives)}</div>` : ""}
+        ${s.practice_prompt ? `<div class="session-detail"><strong>Practice:</strong> ${esc(s.practice_prompt)}</div>` : ""}
+        ${s.rationale ? `<div class="form-hint mt-1">${esc(s.rationale)}</div>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+export function renderSubjectsView(state) {
+  if (state.activeSubjectDetail) {
+    return renderSubjectDetail(state.activeSubjectDetail, state);
+  }
+  const subjects = state.subjects || [];
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">My Subjects & Syllabus Tracker</h2>
+          <p class="form-hint">Upload syllabus PDFs, PPTX, DOCX, lecture notes, or PYQs — verify extracted topics before generating your study plan.</p>
+        </div>
+        <div class="row-wrap">
+          <button class="btn" data-action="open-upload">${ICONS.upload} Upload Document</button>
+          <button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add Subject</button>
+        </div>
+      </div>
+
+      ${subjects.length ? `
+        <div class="grid-3">
+          ${subjects.map((s) => `
+            <div class="subject-card" data-open-subject="${esc(s.id)}">
+              <div class="subject-stripe" style="background:${esc(s.color || "#4f46e5")};"></div>
+              <div class="row-between">
+                <div>
+                  <div style="font-weight:700;font-size:15.5px;">${esc(s.name)}</div>
+                  <div class="form-hint">${esc(s.code || "No code")} · ${esc(s.credits)} credits · Diff ${s.difficulty}/5</div>
+                </div>
+                ${progressRing(s.progress_percent, 56, 6, s.color || "var(--accent)")}
+              </div>
+              <div class="progress-track mt-2">
+                <div class="progress-fill" style="width:${s.progress_percent}%;background:${esc(s.color || "var(--accent)")};"></div>
+              </div>
+              <div class="row-wrap mt-2">
+                <span class="badge">${s.completed_modules}/${s.module_count} modules</span>
+                <span class="badge">${s.completed_topics}/${s.topic_count} topics</span>
+                <span class="badge badge-accent">Conf ${s.avg_confidence || 0}/5</span>
+                ${s.revision_topics > 0 ? `<span class="badge badge-warning">${s.revision_topics} revise</span>` : ""}
+                ${s.unverified_topics > 0 ? `<span class="badge badge-danger">${s.unverified_topics} unverified</span>` : ""}
+              </div>
+              <div class="row-between mt-2" style="font-size:12px;color:var(--text-muted);">
+                <span>Practice: ${s.practice_done}/${s.practice_total}</span>
+                <span>${s.days_to_exam != null ? `Exam in ${s.days_to_exam}d` : "No exam date"}</span>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      ` : `
+        <div class="empty-state">
+          <h3>No subjects added yet</h3>
+          <p>Start by adding your current semester engineering subjects, then upload each syllabus PDF to auto-build your structured checklist.</p>
+          <button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add First Subject</button>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+function renderSubjectDetail(detail, state) {
+  const { subject, modules = [], documents = [] } = detail;
+  const statusOptions = [
+    ["not_started", "Not started"],
+    ["learning", "Learning"],
+    ["completed", "Completed"],
+    ["needs_revision", "Needs revision"],
+    ["confident", "Confident"],
+  ];
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div class="row">
+          <button class="btn btn-sm" data-action="close-subject">← All Subjects</button>
+          <div>
+            <h2 style="font-size:20px;letter-spacing:-0.02em;display:flex;align-items:center;gap:8px;">
+              <span class="color-dot" style="width:12px;height:12px;background:${esc(subject.color || "#4f46e5")};"></span>
+              ${esc(subject.name)}
+            </h2>
+            <div class="form-hint">${esc(subject.code || "")} · ${esc(subject.credits)} credits · Difficulty ${subject.difficulty}/5</div>
+          </div>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-sm" data-action="open-upload" data-subject-id="${esc(subject.id)}">${ICONS.upload} Upload Syllabus / PYQ</button>
+          <button class="btn btn-sm btn-primary" data-action="open-add-module" data-subject-id="${esc(subject.id)}">${ICONS.plus} Add Module</button>
+          <button class="btn btn-sm btn-danger" data-action="delete-subject" data-id="${esc(subject.id)}">${ICONS.trash}</button>
+        </div>
+      </div>
+
+      ${documents.length ? `
+        <div class="card">
+          <div class="card-title mb-2">Uploaded Documents (${documents.length})</div>
+          <div class="stack-sm">
+            ${documents.map((d) => `
+              <div class="row-between" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+                <div style="min-width:0;">
+                  <div style="font-weight:600;font-size:13px;">${esc(d.filename)} <span class="badge">${esc(d.doc_type)}</span></div>
+                  <div class="form-hint">Status: ${esc(d.extraction_status)} · ${d.page_count} page(s) · ${esc(d.extraction_method)} ${d.warnings?.length ? `· ⚠ ${d.warnings.length} warning(s)` : ""}</div>
+                  ${d.warnings?.length ? `<div class="alert alert-warning mt-1" style="padding:6px 9px;font-size:11.5px;">${esc(d.warnings[0])}</div>` : ""}
+                </div>
+                <div class="row">
+                  <a class="btn btn-sm" href="/api/documents/${esc(d.id)}/download">${ICONS.download}</a>
+                  <button class="btn btn-sm btn-ghost" data-action="delete-doc" data-id="${esc(d.id)}">${ICONS.trash}</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      <div class="stack">
+        ${modules.length ? modules.map((mod) => {
+          const mTopics = mod.topics || [];
+          const doneCnt = mTopics.filter((t) => t.status === "completed" || t.status === "confident").length;
+          return `
+            <div class="module-box">
+              <div class="module-head">
+                <div>
+                  <strong>Module ${esc(mod.module_number)}: ${esc(mod.title)}</strong>
+                  <span class="badge ml-1">${doneCnt}/${mTopics.length} done</span>
+                </div>
+                <div class="row">
+                  <button class="btn btn-sm" data-action="open-add-topic" data-module-id="${esc(mod.id)}">${ICONS.plus} Add Topic</button>
+                  <button class="btn btn-sm btn-ghost" data-action="delete-module" data-id="${esc(mod.id)}">${ICONS.trash}</button>
+                </div>
+              </div>
+              ${mTopics.length ? mTopics.map((t) => `
+                <div class="topic-row">
+                  <div style="min-width:220px;flex:1;">
+                    <div class="row-wrap" style="gap:6px;">
+                      <strong style="font-size:13.5px;">${esc(t.title)}</strong>
+                      <span class="badge">${esc(t.topic_type)}</span>
+                      <span class="badge ${t.weightage_source === "pyq" ? "badge-danger" : t.weightage_source === "official" ? "badge-info" : ""}" title="Evidence source">${esc(t.weightage_source)}</span>
+                      <span class="badge">${esc(t.estimated_minutes)}m</span>
+                      ${!t.verified ? `<span class="badge badge-warning">unverified</span>` : ""}
+                    </div>
+                    ${t.subtopics?.length ? `<div class="form-hint mt-1">Subtopics: ${esc(t.subtopics.join(", "))}</div>` : ""}
+                  </div>
+                  <div class="row-wrap" style="gap:10px;">
+                    <select class="select" style="width:auto;padding:5px 8px;font-size:12px;" data-action="topic-status" data-id="${esc(t.id)}">
+                      ${statusOptions.map(([v, lbl]) => `<option value="${v}" ${t.status === v ? "selected" : ""}>${lbl}</option>`).join("")}
+                    </select>
+                    <div class="row" style="gap:4px;" title="Confidence (1-5)">
+                      <span class="form-hint">Conf</span>
+                      <div class="confidence-dots">
+                        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="conf-dot ${t.confidence >= n ? "filled" : ""}" data-action="topic-conf" data-id="${esc(t.id)}" data-val="${n}" aria-label="Confidence ${n}"></button>`).join("")}
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-ghost" data-action="delete-topic" data-id="${esc(t.id)}">${ICONS.trash}</button>
+                  </div>
+                </div>
+              `).join("") : `<div style="padding:14px 16px;" class="form-hint">No topics in this module yet. Click "+ Add Topic".</div>`}
+            </div>
+          `;
+        }).join("") : `
+          <div class="empty-state">
+            <h3>No syllabus modules yet for ${esc(subject.name)}</h3>
+            <p>Upload a syllabus PDF, PPTX, DOCX, or TXT file to extract modules automatically, or create modules manually.</p>
+            <div class="row-wrap" style="justify-content:center;">
+              <button class="btn" data-action="open-upload" data-subject-id="${esc(subject.id)}">${ICONS.upload} Upload Syllabus</button>
+              <button class="btn btn-primary" data-action="open-add-module" data-subject-id="${esc(subject.id)}">${ICONS.plus} Add Module</button>
+            </div>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+export function renderPlannerView(state) {
+  const sessions = state.sessions || [];
+  const missedCount = state.missedCount || 0;
+  const byDate = {};
+  for (const s of sessions) {
+    (byDate[s.plan_date] ||= []).push(s);
+  }
+  const dates = Object.keys(byDate).sort();
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">Intelligent Daily Study Planner</h2>
+          <p class="form-hint">Weighted by exam proximity, difficulty, credits, confidence, PYQ evidence & assignment deadlines.</p>
+        </div>
+        <div class="row-wrap">
+          <button class="btn" data-action="open-add-session">${ICONS.plus} Add Session</button>
+          <button class="btn ${missedCount > 0 ? "btn-danger" : ""}" data-action="reschedule-missed">${ICONS.refresh} Adaptive Reschedule${missedCount ? ` (${missedCount})` : ""}</button>
+          <select id="plan-days-select" class="select" style="width:auto;padding:7px 10px;">
+            <option value="7">7 days</option>
+            <option value="14" selected>14 days</option>
+            <option value="30">30 days</option>
+          </select>
+          <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate Plan</button>
+        </div>
+      </div>
+
+      ${state.lastPlanBanner ? `
+        <div class="alert alert-info">
+          <div style="flex:1;">
+            <strong>${esc(state.lastPlanBanner.title)}</strong>
+            <div class="form-hint" style="color:var(--text-secondary);margin-top:3px;">${esc(state.lastPlanBanner.detail)}</div>
+            ${(state.lastPlanBanner.warnings || []).map((w) => `<div style="margin-top:4px;color:var(--warning);font-weight:600;">⚠ ${esc(w)}</div>`).join("")}
+          </div>
+          <button class="btn btn-ghost btn-sm" data-action="dismiss-banner">${ICONS.close}</button>
+        </div>
+      ` : ""}
+
+      ${dates.length ? dates.map((iso) => {
+        const list = byDate[iso];
+        const total = list.reduce((a, x) => a + Number(x.duration_minutes || 0), 0);
+        const done = list.filter((x) => x.status === "completed").reduce((a, x) => a + Number(x.duration_minutes || 0), 0);
+        const isToday = iso === todayISO();
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div class="row">
+                <div class="card-title">${isToday ? "TODAY · " : ""}${esc(fmtDateShort(iso))}</div>
+                ${isToday ? `<span class="badge badge-accent">Focus</span>` : ""}
+              </div>
+              <span class="badge">${fmtMinutes(done)} / ${fmtMinutes(total)} planned</span>
+            </div>
+            <div class="stack-sm">
+              ${list.map((s) => renderSessionRow(s)).join("")}
+            </div>
+          </div>
+        `;
+      }).join("") : `
+        <div class="empty-state">
+          <h3>Your study plan is empty</h3>
+          <p>Add subjects and verify your uploaded syllabus, then click <strong>Generate Plan</strong> to build a realistic daily schedule tailored to your hours and exams.</p>
+          <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate 14-Day Plan</button>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+export function renderAssignmentsView(state) {
+  const filter = state.assignmentFilter || "all";
+  const all = state.assignments || [];
+  const today = todayISO();
+  const filtered = all.filter((a) => {
+    if (filter === "open") return a.status !== "completed";
+    if (filter === "overdue") return a.status !== "completed" && a.due_date < today;
+    if (filter === "completed") return a.status === "completed";
+    return true;
+  });
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">Assignments & Deadlines</h2>
+          <p class="form-hint">Deadlines automatically reserve prep blocks inside your Study Planner.</p>
+        </div>
+        <button class="btn btn-primary" data-action="open-add-assignment">${ICONS.plus} Add Assignment</button>
+      </div>
+      <div class="tabs">
+        ${[["all", `All (${all.length})`], ["open", "Upcoming"], ["overdue", "Overdue"], ["completed", "Completed"]].map(([k, lbl]) => `
+          <button class="tab-btn ${filter === k ? "active" : ""}" data-assignment-filter="${k}">${lbl}</button>
+        `).join("")}
+      </div>
+      <div class="card">
+        ${filtered.length ? `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Done</th><th>Assignment</th><th>Subject</th><th>Type</th><th>Deadline</th><th>Est.</th><th>Priority</th><th></th></tr></thead>
+              <tbody>
+                ${filtered.map((a) => {
+                  const done = a.status === "completed";
+                  const over = !done && a.due_date < today;
+                  return `
+                    <tr style="${done ? "opacity:0.65;" : ""}">
+                      <td><button class="check-btn ${done ? "checked" : ""}" data-action="toggle-assignment" data-id="${esc(a.id)}" data-next="${done ? "todo" : "completed"}">${done ? ICONS.check : ""}</button></td>
+                      <td>
+                        <div style="font-weight:600;${done ? "text-decoration:line-through;" : ""}">${esc(a.title)}</div>
+                        ${a.description ? `<div class="form-hint">${esc(a.description)}</div>` : ""}
+                      </td>
+                      <td>${esc(a.subject_name || "General")}</td>
+                      <td><span class="badge">${esc(a.assignment_type)}</span></td>
+                      <td><span class="badge ${over ? "badge-danger" : ""}">${esc(a.due_date)}${over ? " · Overdue" : ""}</span></td>
+                      <td>${fmtMinutes(a.estimated_minutes)}</td>
+                      <td><span class="badge ${a.priority === "high" ? "badge-danger" : a.priority === "medium" ? "badge-warning" : ""}">${esc(a.priority)}</span></td>
+                      <td><button class="btn btn-sm btn-ghost" data-action="delete-assignment" data-id="${esc(a.id)}">${ICONS.trash}</button></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-state"><h3>No matching assignments</h3><p>Track lab journals, practicals, viva prep, presentations, projects & homework here.</p></div>`}
+      </div>
+    </div>
+  `;
+}
+
+export function renderExamsView(state) {
+  const exams = state.exams || [];
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">Examination Manager</h2>
+          <p class="form-hint">Countdowns automatically shift your Study Planner toward active recall, PYQs, and revision as exam dates approach.</p>
+        </div>
+        <button class="btn btn-primary" data-action="open-add-exam">${ICONS.plus} Add Exam</button>
+      </div>
+      ${exams.length ? `
+        <div class="grid-3">
+          ${exams.map((e) => {
+            const d = e.days_remaining;
+            const badgeCls = d < 0 ? "" : d <= 7 ? "badge-danger" : d <= 21 ? "badge-warning" : "badge-info";
+            return `
+              <div class="card">
+                <div class="row-between">
+                  <span class="badge badge-accent">${esc(e.exam_type)}</span>
+                  <span class="badge ${badgeCls}">${d < 0 ? "Past" : d === 0 ? "Today!" : `${d} days left`}</span>
+                </div>
+                <h3 style="margin-top:10px;font-size:15.5px;">${esc(e.title)}</h3>
+                <div class="form-hint mt-1">${esc(e.subject_name || "General")} · ${esc(e.exam_date)}${e.start_time ? ` at ${esc(e.start_time)}` : ""}</div>
+                ${e.syllabus_scope ? `<p style="font-size:12.5px;color:var(--text-secondary);margin-top:8px;">Scope: ${esc(e.syllabus_scope)}</p>` : ""}
+                <div class="row-between mt-3">
+                  <span class="badge" title="Weightage evidence source">${e.weightage_percent != null ? `${e.weightage_percent}% · ` : ""}${esc(e.weightage_source)}</span>
+                  <button class="btn btn-sm btn-ghost" data-action="delete-exam" data-id="${esc(e.id)}">${ICONS.trash}</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : `<div class="empty-state"><h3>No exams added yet</h3><p>Add internal tests, mid-sems, end-sems, practicals, and vivas to unlock intelligent countdown scheduling.</p><button class="btn btn-primary" data-action="open-add-exam">${ICONS.plus} Add Exam</button></div>`}
+    </div>
+  `;
+}
+
+export function renderCalendarView(state) {
+  const cursor = state.calendarMonth || todayISO().slice(0, 7);
+  const [y, m] = cursor.split("-").map(Number);
+  const firstDay = new Date(y, m - 1, 1);
+  const monthLabel = firstDay.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const startDow = firstDay.getDay();
+  const gridStart = new Date(y, m - 1, 1 - startDow);
+  const today = todayISO();
+
+  const cal = state.calendarData || { sessions: [], assignments: [], exams: [] };
+  const eventsByDate = {};
+  for (const s of cal.sessions || []) {
+    (eventsByDate[s.plan_date] ||= []).push({ type: s.status === "completed" ? "done" : "session", text: `${s.start_time ? s.start_time + " " : ""}${s.title}` });
+  }
+  for (const a of cal.assignments || []) {
+    (eventsByDate[a.due_date] ||= []).push({ type: "assignment", text: `DUE: ${a.title}` });
+  }
+  for (const e of cal.exams || []) {
+    (eventsByDate[e.exam_date] ||= []).push({ type: "exam", text: `EXAM: ${e.title}` });
+  }
+
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const dt = new Date(gridStart);
+    dt.setDate(gridStart.getDate() + i);
+    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    const other = dt.getMonth() !== m - 1;
+    const evs = eventsByDate[iso] || [];
+    cells.push(`
+      <div class="cal-cell ${other ? "other-month" : ""} ${iso === today ? "today" : ""}">
+        <div class="cal-day-num">${dt.getDate()}</div>
+        ${evs.slice(0, 3).map((ev) => `<div class="cal-pill ${ev.type}" title="${esc(ev.text)}">${esc(ev.text)}</div>`).join("")}
+        ${evs.length > 3 ? `<div class="form-hint" style="font-size:10px;">+${evs.length - 3} more</div>` : ""}
+      </div>
+    `);
+  }
+
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">Academic Calendar · ${esc(monthLabel)}</h2>
+          <p class="form-hint">Unified view of study sessions, assignment deadlines, and examinations.</p>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-sm" data-action="cal-prev">← Prev</button>
+          <button class="btn btn-sm" data-action="cal-today">Today</button>
+          <button class="btn btn-sm" data-action="cal-next">Next →</button>
+          <a class="btn btn-primary btn-sm" href="/api/calendar/export.ics">${ICONS.download} Export .ics</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cal-grid mb-1">
+          ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => `<div class="cal-head">${d}</div>`).join("")}
+        </div>
+        <div class="cal-grid">${cells.join("")}</div>
+        <div class="row-wrap mt-2" style="font-size:12px;">
+          <span class="cal-pill session">Study Session</span>
+          <span class="cal-pill done">Completed</span>
+          <span class="cal-pill assignment">Assignment Due</span>
+          <span class="cal-pill exam">Examination</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderAnalyticsView(state) {
+  const a = state.analytics || {};
+  const gpaData = state.resultsData || { results: [], summary: a.gpa || { max_points: 4.0, semesters: [] } };
+  const sum = gpaData.summary || { max_points: 4.0, semesters: [] };
+  const scale = state.profile?.grading_scale || { grades: [], max_points: 4.0, name: "US 4.0 GPA Scale" };
+
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">Analytics & SGPA / CGPA Tracker</h2>
+          <p class="form-hint">Using configured scale: <strong>${esc(sum.scale_name || scale.name)}</strong> (max ${sum.max_points}). Targets support planning and are not grade guarantees.</p>
+        </div>
+        <button class="btn btn-primary" data-action="open-add-result">${ICONS.plus} Add Subject Grade</button>
+      </div>
+
+      <div class="grid-4">
+        <div class="stat-card">
+          <div class="stat-label">Current SGPA</div>
+          <div class="stat-value">${sum.current_sgpa != null ? Number(sum.current_sgpa).toFixed(2) : "—"}</div>
+          <div class="stat-foot">Target: ${Number(state.profile?.target_sgpa ?? sum.max_points).toFixed(2)} / ${sum.max_points}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Cumulative CGPA</div>
+          <div class="stat-value">${sum.cgpa != null ? Number(sum.cgpa).toFixed(2) : "—"}</div>
+          <div class="stat-foot">${sum.total_credits || 0} total credits counted</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Revision Coverage</div>
+          <div class="stat-value">${a.syllabus?.revision_coverage ?? 0}%</div>
+          <div class="stat-foot">${a.syllabus?.confident_topics ?? 0} confident · ${a.syllabus?.needs_revision ?? 0} flagged</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Assignments Done</div>
+          <div class="stat-value">${a.assignments?.completed ?? 0}/${a.assignments?.total ?? 0}</div>
+          <div class="stat-foot">${a.assignments?.overdue ?? 0} overdue</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Weekly Study Consistency (Last 7 Days)</div>
+            <span class="badge badge-accent">${a.weekly?.streak_days ?? 0}-day streak</span>
+          </div>
+          ${weeklyBarChart(a.weekly?.daily || [])}
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">SGPA Trend Across Semesters</div>
+            <button class="btn btn-sm btn-ghost" data-nav="settings">Edit Grading Scale</button>
+          </div>
+          ${gpaTrendChart(sum.semesters || [], sum.max_points || 4.0, state.profile?.target_sgpa)}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title mb-2">Subjects Needing Most Attention</div>
+          ${(a.weak_subjects || []).length ? `
+            <div class="stack-sm">
+              ${a.weak_subjects.map((s) => `
+                <div class="row-between" style="padding:10px;border:1px solid var(--border);border-radius:var(--radius-sm);">
+                  <div>
+                    <strong>${esc(s.name)}</strong>
+                    <div class="form-hint">${s.progress_percent}% complete · avg confidence ${s.avg_confidence}/5</div>
+                  </div>
+                  <button class="btn btn-sm" data-open-subject="${esc(s.id)}">Review</button>
+                </div>
+              `).join("")}
+            </div>
+          ` : `<div class="form-hint">Add syllabus topics and confidence ratings to surface weak subjects.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-title mb-2">Overall Syllabus Readiness</div>
+          <div class="row" style="gap:18px;">
+            ${progressRing(a.syllabus?.percent ?? 0, 92, 9, "var(--accent)")}
+            <div class="stack-sm" style="flex:1;">
+              <div><strong>${a.syllabus?.completed_topics ?? 0}</strong> of ${a.syllabus?.total_topics ?? 0} topics completed</div>
+              <div class="form-hint">Confident: ${a.syllabus?.confident_topics ?? 0} · Needs revision: ${a.syllabus?.needs_revision ?? 0}</div>
+              <div class="form-hint">Active missed sessions: ${a.missed_sessions ?? 0}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Semester Results Ledger</div>
+            <div class="card-sub">Calculates SGPA & CGPA using your university's configured grading points</div>
+          </div>
+          <button class="btn btn-sm btn-primary" data-action="open-add-result">${ICONS.plus} Add Result</button>
+        </div>
+        ${(sum.excluded_results || []).length ? `<div class="alert alert-info mb-2"><strong>${sum.excluded_results.length}</strong> course(s) marked Absent (<code>XX</code>) are excluded from the SGPA/CGPA denominator until cleared in a re-exam: ${esc(sum.excluded_results.map((x) => x.subject_name).join(", "))}.</div>` : ""}
+        ${(sum.unresolved_grades || []).length ? `<div class="alert alert-warning mb-2">Unrecognized grade(s) skipped in GPA math: <strong>${esc(sum.unresolved_grades.join(", "))}</strong>. Add them to your grading scale in Settings.</div>` : ""}
+        ${(gpaData.results || []).length ? `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Term</th><th>Subject</th><th>Credits</th><th>Grade</th><th>Points</th><th></th></tr></thead>
+              <tbody>
+                ${gpaData.results.map((r) => {
+                  const found = (scale.grades || []).find((g) => g.grade.toUpperCase() === String(r.grade).toUpperCase());
+                  const excluded = found && found.exclude_from_gpa && r.grade_points == null;
+                  const pts = excluded ? "Excluded" : (r.grade_points != null ? r.grade_points : (found && found.points != null ? found.points : "—"));
+                  return `
+                    <tr>
+                      <td>${esc(r.term_label)}</td>
+                      <td><strong>${esc(r.subject_name)}</strong> ${r.subject_code ? `<span class="form-hint">(${esc(r.subject_code)})</span>` : ""}</td>
+                      <td>${esc(r.credits)}</td>
+                      <td><span class="badge ${excluded ? "badge-warning" : "badge-accent"}">${esc(r.grade)}</span></td>
+                      <td>${esc(pts)}</td>
+                      <td><button class="btn btn-sm btn-ghost" data-action="delete-result" data-id="${esc(r.id)}">${ICONS.trash}</button></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-state"><h3>No semester grades logged yet</h3><p>Add your subject-wise grades and credits to compute SGPA and CGPA automatically under your configured grading scale.</p></div>`}
+      </div>
+    </div>
+  `;
+}
+
+export function renderMentorView(state) {
+  const messages = state.mentorMessages || [];
+  const ai = state.aiStatus || {};
+  const quickPrompts = [
+    "What should I study today?",
+    "Which topics are still remaining?",
+    "Am I on track for my examinations?",
+    "Which subject needs more attention?",
+    "Make a revision plan for the next 7 days",
+    "Quiz me on my weak topics",
+    "Analyse my previous year question papers",
+  ];
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">AI Study Assistant</h2>
+          <p class="form-hint">Engine: <strong>${esc(ai.label || "Built-in Offline Grounded Engine")}</strong> · Answers strictly from your uploaded syllabus & notes.</p>
+        </div>
+        <button class="btn btn-sm" data-action="clear-mentor">${ICONS.trash} Clear Chat</button>
+      </div>
+      <div class="chat-shell">
+        <div id="chat-messages" class="chat-messages">
+          ${messages.length ? messages.map((m) => `
+            <div class="chat-bubble ${m.role === "user" ? "user" : "assistant"}">
+              <div>${m.role === "user" ? esc(m.content) : renderMarkdownLight(m.content)}</div>
+              ${m.citations?.length ? `<div class="chat-citations">${m.citations.map((c) => `<span class="badge">${esc(c.label)}</span>`).join("")}</div>` : ""}
+            </div>
+          `).join("") : `
+            <div class="empty-state" style="margin:auto;">
+              <h3>Ask your grounded academic mentor</h3>
+              <p>I only cite topics, notes, PYQs, exams, and assignments actually stored in your Campus OS workspace — never invented syllabus items.</p>
+            </div>
+          `}
+        </div>
+        <div class="chat-prompts">
+          ${quickPrompts.map((p) => `<button type="button" class="btn btn-sm" data-mentor-prompt="${esc(p)}">${esc(p)}</button>`).join("")}
+        </div>
+        <form id="mentor-form" class="chat-composer">
+          <input id="mentor-input" class="input" placeholder="Ask about your syllabus, revision plan, PYQs, or quiz…" autocomplete="off" />
+          <button type="submit" class="btn btn-primary">${ICONS.spark} Ask</button>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+export function renderAttendanceView(state) {
+  const att = state.attendance || { settings: { min_attendance_pct: 75, preferred_attendance_pct: 80, attendance_rounding: "exact" }, overall: { attended: 0, conducted: 0, missed: 0, current_pct: null, cancelled: 0 }, counts: { below_min: 0, buffer_zone: 0, above_pref: 0, no_classes: 0 }, subjects: [], records: [] };
+  const s = att.settings || {};
+  const ov = att.overall || {};
+  const cnt = att.counts || {};
+  const subs = att.subjects || [];
+  const simSubId = state.simSubjectId || (subs[0]?.subject_id || "");
+  const simSub = subs.find((x) => x.subject_id === simSubId) || null;
+  const simAttend = Number(state.simAttend ?? 0);
+  const simMiss = Number(state.simMiss ?? 0);
+
+  let simHtml = `<div class="form-hint">Select a subject to run hypothetical attendance projections.</div>`;
+  if (simSub) {
+    const newA = simSub.attended + simAttend;
+    const newC = simSub.conducted + simAttend + simMiss;
+    const pct = newC > 0 ? (newA / newC) * 100 : null;
+    const delta = pct != null ? pct - simSub.min_pct : null;
+    const badgeCls = pct == null ? "" : pct + 1e-9 < simSub.min_pct ? "badge-danger" : pct + 1e-9 < simSub.pref_pct ? "badge-warning" : "badge-success";
+    const statusTxt = pct == null ? "No classes" : pct + 1e-9 < simSub.min_pct ? `Below ${simSub.min_pct}%` : pct + 1e-9 < simSub.pref_pct ? `Buffer Zone (${simSub.min_pct}–${simSub.pref_pct}%)` : `Safe (≥${simSub.pref_pct}%)`;
+    simHtml = `
+      <div class="alert ${badgeCls === "badge-danger" ? "alert-danger" : badgeCls === "badge-warning" ? "alert-warning" : badgeCls === "badge-success" ? "alert-success" : "alert-info"}">
+        <div style="flex:1;">
+          <div class="row-between">
+            <strong>Projected: ${pct != null ? `${pct.toFixed(2)}%` : "—"} (${newA}/${newC})</strong>
+            <span class="badge ${badgeCls}">${esc(statusTxt)}</span>
+          </div>
+          <div class="form-hint mt-1" style="color:var(--text-secondary);">
+            Formula: (${simSub.attended} + ${simAttend}) / (${simSub.conducted} + ${simAttend} + ${simMiss}) = ${newA}/${newC}
+            ${delta != null ? ` · ${delta >= 0 ? "+" : ""}${delta.toFixed(2)}% vs ${simSub.min_pct}% minimum` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const todayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date().getDay()];
+  const ttToday = ((state.profile?.weekly_timetable || {})[todayName]) || [];
+  const subjMap = Object.fromEntries((state.subjects || []).map((x) => [x.id, x]));
+
+  return `
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <h2 style="font-size:20px;letter-spacing:-0.02em;">Smart Attendance Intelligence</h2>
+          <p class="form-hint">Min: <strong>${esc(s.min_attendance_pct)}%</strong> · Preferred: <strong>${esc(s.preferred_attendance_pct)}%</strong> · Rounding: <strong>${esc(s.attendance_rounding)}</strong>. Cancelled classes are never counted as absences.</p>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-sm" data-action="open-att-settings">Thresholds</button>
+          <button class="btn btn-sm" data-action="open-att-log">${ICONS.plus} Mark Class</button>
+          <button class="btn btn-sm btn-primary" data-action="open-att-baseline">Edit Counts / Baseline</button>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="stat-card">
+          <div class="stat-label">Overall Attendance</div>
+          <div class="stat-value">${ov.current_pct != null ? `${ov.current_pct}%` : "—"}</div>
+          <div class="stat-foot">${ov.attended || 0}/${ov.conducted || 0} attended · ${ov.cancelled || 0} cancelled</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Below ${esc(s.min_attendance_pct)}% (Danger)</div>
+          <div class="stat-value" style="color:var(--danger);">${cnt.below_min || 0}</div>
+          <div class="stat-foot">Needs immediate recovery</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Between ${esc(s.min_attendance_pct)}%–${esc(s.preferred_attendance_pct)}%</div>
+          <div class="stat-value" style="color:var(--warning);">${cnt.buffer_zone || 0}</div>
+          <div class="stat-foot">Thin safety buffer</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Above ${esc(s.preferred_attendance_pct)}% (Safe)</div>
+          <div class="stat-value" style="color:var(--success);">${cnt.above_pref || 0}</div>
+          <div class="stat-foot">Healthy attendance margin</div>
+        </div>
+      </div>
+
+      <div class="grid-main-side">
+        <div class="card stack">
+          <div class="card-header">
+            <div class="card-title">Subject-wise Smart Skip & Recovery Calculator</div>
+            <span class="badge">Safety buffer enforced</span>
+          </div>
+          ${subs.length ? subs.map((x) => {
+            const pct = x.current_pct;
+            const fillColor = x.band === "below_min" ? "var(--danger)" : x.band === "buffer_zone" ? "var(--warning)" : x.band === "above_pref" ? "var(--success)" : "var(--accent)";
+            const badgeCls = x.band === "below_min" ? "badge-danger" : x.band === "buffer_zone" ? "badge-warning" : x.band === "above_pref" ? "badge-success" : "";
+            const compKeys = Object.keys(x.components || {});
+            return `
+              <div style="border:1px solid var(--border);border-radius:var(--radius-md);padding:14px;background:var(--bg-elevated);">
+                <div class="row-between">
+                  <div>
+                    <strong style="font-size:15px;">${esc(x.subject_name)}</strong>
+                    <span class="form-hint">${x.subject_code ? ` · ${esc(x.subject_code)}` : ""}</span>
+                  </div>
+                  <div class="row-wrap">
+                    <span class="badge ${badgeCls}" style="font-size:12.5px;padding:3px 10px;">${pct != null ? `${pct}%` : "No classes"}</span>
+                    <button class="btn btn-sm btn-ghost" data-action="open-att-baseline" data-subject-id="${esc(x.subject_id)}">Edit</button>
+                  </div>
+                </div>
+                <div style="position:relative;margin-top:8px;">
+                  <div class="progress-track" style="height:9px;">
+                    <div class="progress-fill" style="width:${Math.min(100, x.raw_pct || 0)}%;background:${fillColor};"></div>
+                  </div>
+                  <div title="Minimum ${x.min_pct}%" style="position:absolute;top:-2px;bottom:-2px;left:${x.min_pct}%;width:2px;background:var(--danger);opacity:0.75;"></div>
+                  <div title="Preferred ${x.pref_pct}%" style="position:absolute;top:-2px;bottom:-2px;left:${x.pref_pct}%;width:2px;background:var(--success);opacity:0.75;"></div>
+                </div>
+                <div class="row-wrap mt-2" style="font-size:12px;">
+                  <span class="badge">Attended: ${x.attended}/${x.conducted}</span>
+                  <span class="badge">Missed: ${x.missed}</span>
+                  ${x.cancelled ? `<span class="badge">${x.cancelled} cancelled (excluded)</span>` : ""}
+                  ${x.remaining_classes != null ? `<span class="badge badge-info">${x.remaining_classes} left in sem</span>` : ""}
+                </div>
+                <div class="grid-2 mt-2" style="gap:8px;font-size:12.5px;">
+                  <div style="padding:8px 10px;border-radius:8px;background:var(--bg-subtle);">
+                    <div><strong>Can skip (≥${x.min_pct}% min):</strong> ${x.can_miss_min} class(es)</div>
+                    <div class="form-hint">${esc(x.can_miss_min_info?.formula || "")}</div>
+                  </div>
+                  <div style="padding:8px 10px;border-radius:8px;background:var(--bg-subtle);">
+                    <div><strong>Can skip (≥${x.pref_pct}% pref):</strong> ${x.can_miss_pref} class(es)</div>
+                    <div class="form-hint">${esc(x.can_miss_pref_info?.formula || "")}</div>
+                  </div>
+                </div>
+                ${x.band === "below_min" ? `
+                  <div class="alert alert-danger mt-2" style="padding:8px 10px;">
+                    <div><strong>Recovery (${x.min_pct}%):</strong> ${x.must_attend_min_info?.impossible ? "Mathematically impossible" : `Attend next <strong>${x.must_attend_min}</strong> consecutive class(es)`}. <span class="form-hint">${esc(x.must_attend_min_info?.formula || "")}</span></div>
+                  </div>
+                ` : x.band === "buffer_zone" ? `
+                  <div class="alert alert-warning mt-2" style="padding:8px 10px;">
+                    <div><strong>To reach ${x.pref_pct}% target:</strong> Attend next <strong>${x.must_attend_pref}</strong> consecutive class(es). Safety buffer above ${x.min_pct}% is only <strong>+${x.safety_buffer_pct}%</strong>.</div>
+                  </div>
+                ` : x.warning ? `<div class="alert alert-warning mt-2" style="padding:8px 10px;">${esc(x.warning)}</div>` : ""}
+                ${x.feasibility && !x.feasibility.achievable_min ? `<div class="alert alert-danger mt-2" style="padding:8px 10px;">⚠ ${esc(x.feasibility.message)}</div>` : ""}
+                ${compKeys.length ? `
+                  <div class="row-wrap mt-2">
+                    ${compKeys.map((k) => {
+                      const c = x.components[k];
+                      return `<span class="badge">${esc(k)}: ${c.current_pct != null ? c.current_pct + "%" : "—"} (${c.attended}/${c.conducted})</span>`;
+                    }).join("")}
+                  </div>
+                ` : ""}
+              </div>
+            `;
+          }).join("") : `<div class="empty-state"><h3>No subjects added yet</h3><p>Add subjects first to track lecture, tutorial & practical attendance.</p></div>`}
+        </div>
+
+        <div class="stack">
+          <div class="card stack">
+            <div class="card-title">Interactive Attendance Simulator</div>
+            <div class="field">
+              <label>Subject</label>
+              <select id="sim-subject-select" class="select">
+                ${subs.map((x) => `<option value="${esc(x.subject_id)}" ${x.subject_id === simSubId ? "selected" : ""}>${esc(x.subject_name)} (${x.current_pct != null ? x.current_pct + "%" : "—"})</option>`).join("")}
+              </select>
+            </div>
+            <div class="row-wrap">
+              <button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="0" data-miss="2">Miss next 2</button>
+              <button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="0" data-miss="3">Miss next 3</button>
+              ${simSub?.quick_scenarios?.scheduled_next_10_days ? `<button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="${simSub.quick_scenarios.scheduled_next_10_days}" data-miss="0">Attend next 10 days (${simSub.quick_scenarios.scheduled_next_10_days})</button>` : ""}
+              ${simSub?.must_attend_pref ? `<button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="${simSub.must_attend_pref}" data-miss="0">Reach ${simSub.pref_pct}% (+${simSub.must_attend_pref})</button>` : ""}
+            </div>
+            <div class="form-grid">
+              <div class="field"><label>Attend next (y)</label><input id="sim-attend-input" type="number" min="0" max="200" class="input" value="${simAttend}" /></div>
+              <div class="field"><label>Miss next (x)</label><input id="sim-miss-input" type="number" min="0" max="200" class="input" value="${simMiss}" /></div>
+            </div>
+            ${simHtml}
+            <div class="form-hint">Note: Attendance tracking guides scheduling decisions and never guarantees university exam eligibility.</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="card-header">
+              <div class="card-title">Today's Timetable · ${todayName}</div>
+              <button class="btn btn-sm btn-ghost" data-nav="settings">Edit Timetable</button>
+            </div>
+            ${ttToday.length ? ttToday.map((slot) => {
+              const matched = (state.subjects || []).find((x) => x.name.toLowerCase() === String(slot.subject).toLowerCase() || String(slot.subject).toLowerCase().includes(x.name.toLowerCase()));
+              return `
+                <div class="row-between" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);gap:6px;">
+                  <div style="min-width:0;">
+                    <div style="font-weight:600;font-size:13px;">${esc(slot.subject)}</div>
+                    <div class="form-hint">${esc(slot.start)}–${esc(slot.end)}</div>
+                  </div>
+                  ${matched ? `
+                    <div class="row" style="gap:4px;">
+                      <button class="btn btn-sm" style="color:var(--success);" data-action="quick-att" data-subject-id="${esc(matched.id)}" data-start="${esc(slot.start)}" data-status="present">P</button>
+                      <button class="btn btn-sm" style="color:var(--danger);" data-action="quick-att" data-subject-id="${esc(matched.id)}" data-start="${esc(slot.start)}" data-status="absent">A</button>
+                      <button class="btn btn-sm" data-action="quick-att" data-subject-id="${esc(matched.id)}" data-start="${esc(slot.start)}" data-status="cancelled">C</button>
+                    </div>
+                  ` : `<span class="form-hint">Match subject name</span>`}
+                </div>
+              `;
+            }).join("") : `<div class="form-hint">No lectures configured for ${todayName}. Add slots under Settings → Weekly College Timetable to mark P/A/C in one click.</div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Recent Attendance Log</div>
+          <span class="form-hint">Delete or re-log any record to correct mistakes manually</span>
+        </div>
+        ${(att.records || []).length ? `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Date</th><th>Subject</th><th>Type</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+              <tbody>
+                ${att.records.slice(0, 25).map((r) => `
+                  <tr>
+                    <td>${esc(r.session_date)}${r.start_time ? ` · ${esc(r.start_time)}` : ""}</td>
+                    <td><strong>${esc(subjMap[r.subject_id]?.name || "Subject")}</strong></td>
+                    <td><span class="badge">${esc(r.session_type)}</span></td>
+                    <td><span class="badge ${r.status === "present" ? "badge-success" : r.status === "absent" ? "badge-danger" : ""}">${esc(r.status)}</span></td>
+                    <td class="form-hint">${esc(r.notes || "")}</td>
+                    <td><button class="btn btn-sm btn-ghost" data-action="delete-att-rec" data-id="${esc(r.id)}">${ICONS.trash}</button></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="form-hint">No individual classes logged yet. Use <strong>Mark Class</strong> or Today's Timetable P/A/C buttons, or enter existing semester counts via <strong>Edit Counts / Baseline</strong>.</div>`}
+      </div>
+    </div>
+  `;
+}
+
+export function renderSettingsView(state) {
+  const p = state.profile || {};
+  const scale = p.grading_scale || { name: "US 4.0 GPA Scale", max_points: 4.0, grades: [] };
+  const tt = p.weekly_timetable || {};
+  const ai = state.aiStatus || {};
+
+  return `
+    <div class="stack">
+      <div>
+        <h2 style="font-size:20px;letter-spacing:-0.02em;">Settings & Configuration</h2>
+        <p class="form-hint">Customize your profile, weekly timetable, grading formula, backups, and theme.</p>
+      </div>
+
+      <div class="grid-2">
+        <form id="settings-profile-form" class="card stack">
+          <div class="card-title">Student Profile & Study Capacity</div>
+          <div class="form-grid">
+            <div class="field" style="grid-column:1/-1;"><label>College / University</label><input class="input" name="college_name" value="${esc(p.college_name || "")}" /></div>
+            <div class="field"><label>Degree</label><input class="input" name="degree" value="${esc(p.degree || "")}" /></div>
+            <div class="field"><label>Branch / Major</label><input class="input" name="branch" value="${esc(p.branch || "")}" /></div>
+            <div class="field"><label>Year</label><input class="input" type="number" min="1" max="6" name="year" value="${esc(p.year || 1)}" /></div>
+            <div class="field"><label>Semester</label><input class="input" type="number" min="1" max="12" name="semester" value="${esc(p.semester || 1)}" /></div>
+            <div class="field"><label>Target SGPA (max ${scale.max_points})</label><input class="input" type="number" step="0.05" min="0" max="${scale.max_points}" name="target_sgpa" value="${esc(p.target_sgpa ?? "")}" /></div>
+            <div class="field"><label>Target CGPA (max ${scale.max_points})</label><input class="input" type="number" step="0.05" min="0" max="${scale.max_points}" name="target_cgpa" value="${esc(p.target_cgpa ?? "")}" /></div>
+            <div class="field"><label>Weekday Study Hours</label><input class="input" type="number" step="0.5" min="0.5" max="12" name="daily_study_hours" value="${esc(p.daily_study_hours ?? 3.5)}" /></div>
+            <div class="field"><label>Weekend Study Hours</label><input class="input" type="number" step="0.5" min="0.5" max="14" name="weekend_study_hours" value="${esc(p.weekend_study_hours ?? 5.0)}" /></div>
+            <div class="field" style="grid-column:1/-1;">
+              <label>Preferred Study Timing</label>
+              <select class="select" name="preferred_timing">
+                ${["morning", "afternoon", "evening", "night"].map((t) => `<option value="${t}" ${p.preferred_timing === t ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save Profile</button>
+        </form>
+
+        <div class="stack">
+          <div class="card stack">
+            <div class="card-title">University Grading Scale Rules</div>
+            <div class="row-wrap">
+              <button type="button" class="btn btn-sm ${scale.id === "kjsce_10" ? "btn-primary" : ""}" data-action="apply-preset" data-preset="kjsce_10">KJSCE 10-Point</button>
+              <button type="button" class="btn btn-sm ${scale.id === "cbcs_10" ? "btn-primary" : ""}" data-action="apply-preset" data-preset="cbcs_10">10-Point CBCS</button>
+              <button type="button" class="btn btn-sm ${scale.id === "us_4_0" ? "btn-primary" : ""}" data-action="apply-preset" data-preset="us_4_0">US 4.0 Scale</button>
+            </div>
+            <div class="form-hint">Current: <strong>${esc(scale.name)}</strong> (max ${esc(scale.max_points)}). Edit grade-to-point JSON below for custom university rules:</div>
+            <textarea id="grading-json-input" class="textarea" style="font-family:var(--mono);font-size:11.5px;min-height:130px;">${esc(JSON.stringify(scale.grades || [], null, 2))}</textarea>
+            <div class="row">
+              <input id="grading-max-input" class="input" type="number" step="0.5" min="1" max="20" style="width:110px;" value="${esc(scale.max_points || 4.0)}" />
+              <button type="button" class="btn btn-sm btn-primary" data-action="save-grading-scale">Save Custom Scale</button>
+            </div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="card-title">AI Integration Status</div>
+            <div class="alert ${ai.configured ? "alert-success" : "alert-info"}">
+              <div>
+                <strong>${esc(ai.label || "Built-in Offline Grounded Engine")}</strong>
+                <div class="form-hint" style="margin-top:3px;">
+                  ${ai.configured ? `Model: ${esc(ai.model)} · Keys stay securely on the server.` : "To upgrade extraction/OCR & tutoring to live LLMs, add GEMINI_API_KEY or OPENAI_API_KEY in Vercel Environment Variables (or local .env)."}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="card-title">Backup, Export & Account</div>
+            <div class="row-wrap">
+              <a class="btn btn-sm" href="/api/export/backup.json">${ICONS.download} Export JSON Backup</a>
+              <a class="btn btn-sm" href="/api/calendar/export.ics">${ICONS.download} Export Calendar (.ics)</a>
+              <label class="btn btn-sm" style="cursor:pointer;">${ICONS.upload} Import Backup<input id="import-backup-input" type="file" accept=".json" hidden /></label>
+            </div>
+            <div class="row-wrap mt-2">
+              <button type="button" class="btn btn-sm" data-action="toggle-theme">${state.theme === "dark" ? ICONS.sun + " Light Mode" : ICONS.moon + " Dark Mode"}</button>
+              <button type="button" class="btn btn-sm btn-danger" data-action="logout">Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Weekly College Timetable</div>
+            <div class="card-sub">The Study Planner avoids scheduling self-study blocks during your lecture hours</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" data-action="open-add-class">${ICONS.plus} Add Class Slot</button>
+        </div>
+        <div class="grid-3">
+          ${DAY_NAMES.map((day) => {
+            const slots = tt[day] || [];
+            return `
+              <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;">
+                <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;">${day}</div>
+                ${slots.length ? slots.map((sl, i) => `
+                  <div class="row-between" style="font-size:12px;padding:4px 0;border-top:1px solid var(--border);">
+                    <span><strong>${esc(sl.subject)}</strong> · ${esc(sl.start)}–${esc(sl.end)}</span>
+                    <button class="btn btn-ghost btn-sm" style="padding:1px 5px;" data-action="rm-class" data-day="${day}" data-idx="${i}">×</button>
+                  </div>
+                `).join("") : `<div class="form-hint">Free</div>`}
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
