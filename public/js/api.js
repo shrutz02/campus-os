@@ -79,7 +79,13 @@ export async function api(path, options = {}) {
   const contentType = res.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await res.json() : await res.text();
   if (!res.ok) {
-    const errMsg = (data && data.error) || `Request failed (${res.status})`;
+    let errMsg = (data && typeof data === "object" && data.error) || "";
+    if (!errMsg) {
+      if (res.status === 413) errMsg = "File too large for cloud upload (max 4 MB on Vercel Hobby).";
+      else if (res.status === 504) errMsg = "Upload timed out while analyzing the PDF. Try a smaller file or split by subject.";
+      else if (typeof data === "string" && data.trim() && data.length < 180 && !data.includes("<html")) errMsg = data.trim();
+      else errMsg = `Request failed (${res.status})`;
+    }
     const err = new Error(errMsg);
     err.status = res.status;
     throw err;

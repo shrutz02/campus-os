@@ -121,66 +121,199 @@ def _decode_pdf_hex(hex_bytes: bytes) -> str:
     return raw.decode("latin-1", errors="replace")
 
 
-def _extract_text_from_pdf_stream(stream_data: bytes) -> str:
-    """Extract text operators (Tj, TJ, ', \") inside BT..ET blocks of a PDF content stream."""
-    chunks: list[str] = []
-    # Find BT ... ET sections; if none exist, scan entire decompressed stream if it looks like PDF text ops
-    blocks = re.findall(rb"\bBT\b(.*?)\bET\b", stream_data, re.S)
-    if not blocks:
-        if b"Tj" in stream_data or b"TJ" in stream_data:
-            blocks = [stream_data]
+import time
+
+def _iter_pdf_streams_linear(raw: bytes, max_seconds: float = 8.0):
+    """Strict O(N) linear PDF stream scanner (zero regex backtracking / ReDoS)."""
+    pos = 0
+    n = len(raw)
+    deadline = time.monotonic() + max_seconds
+    while pos < n and time.monotonic() < deadline:
+        s_idx = raw.find(b"stream", pos)
+        if s_idx == -1:
+            break
+        # Verify "stream" is followed by \r\n, \n, or \r (and preceded by whitespace or '>')
+        prev_ok = s_idx == 0 or raw[s_idx - 1 : s_idx] in (b" ", b"\t", b"\r", b"\n", b">")
+        after = s_idx + 6
+        if not prev_ok or after >= n:
+            pos = after
+            continue
+        if raw[after : after + 2] == b"\r\n":
+            body_start = after + 2
+        elif raw[after : after + 1] in (b"\n", b"\r"):
+            body_start = after + 1
         else:
-            return ""
+            pos = after
+            continue
+        e_idx = raw.find(b"endstream", body_start)
+        if e_idx == -1:
+            break
+        # Locate nearest preceding object dictionary '<< ... >>' within 4 KB window
+        win_start = max(0, s_idx - 4096)
+        dict_end = raw.rfind(b">>", win_start, s_idx)
+        dict_start = raw.rfind(b"<<", win_start, dict_end) if dict_end != -1 else -1
+        dict_part = raw[dict_start + 2 : dict_end] if (dict_start != -1 and dict_end > dict_start) else b""
+        # Strip trailing CRLF / LF right before endstream
+        body_end = e_idx
+        if body_end >= 2 and raw[body_end - 2 : body_end] == b"\r\n":
+            body_end -= 2
+        elif body_end >= 1 and raw[body_end - 1 : body_end] in (b"\n", b"\r"):
+            body_end -= 1
+        yield dict_part, raw[body_start:body_end]
+        pos = e_idx + 9
 
-    # Regex matching PDF literal string (...), hex string <...>, TJ array [...], or T* / Td line breaks
-    token_re = re.compile(
-        rb"(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>)\s*(Tj|'|\"|)\s*|"
-        rb"\[((?:[^\[\]]|\((?:\\.|[^\\()])*\))*)\]\s*TJ|"
-        rb"(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Td|"
-        rb"(T\*)"
-    )
 
+def _parse_pdf_literal_at(buf: bytes, start: int) -> tuple[bytes, int]:
+    """Scan balanced PDF literal string starting at '(' in strict O(k) time."""
+    n = len(buf)
+    i = start + 1
+    depth = 1
+    out_start = i
+    while i < n and depth > 0:
+        b = buf[i]
+        if b == 0x5C:  # backslash escape
+            i += 2
+            continue
+        if b == 0x28:  # '('
+            depth += 1
+        elif b == 0x29:  # ')'
+            depth -= 1
+            if depth == 0:
+                return buf[out_start:i], i + 1
+        i += 1
+    return buf[out_start:n], n
+
+
+def _extract_text_from_pdf_stream(stream_data: bytes) -> str:
+    """Strict O(N) extractor for PDF text operators (Tj, TJ, ', \") — ReDoS-free."""
+    if not stream_data or len(stream_data) > 2_000_000:
+        return ""
+    if b"Tj" not in stream_data and b"TJ" not in stream_data and b"'" not in stream_data:
+        return ""
+
+    # Collect BT .. ET regions linearly
+    blocks: list[bytes] = []
+    pos = 0
+    n = len(stream_data)
+    while pos < n:
+        bt = stream_data.find(b"BT", pos)
+        if bt == -1:
+            break
+        prev_ok = bt == 0 or stream_data[bt - 1 : bt].isspace() or stream_data[bt - 1 : bt] in (b"]", b")", b">")
+        nxt_ok = bt + 2 >= n or stream_data[bt + 2 : bt + 3].isspace() or stream_data[bt + 2 : bt + 3] in (b"/", b"(")
+        if not (prev_ok and nxt_ok):
+            pos = bt + 2
+            continue
+        et = stream_data.find(b"ET", bt + 2)
+        if et == -1:
+            blocks.append(stream_data[bt + 2 :])
+            break
+        blocks.append(stream_data[bt + 2 : et])
+        pos = et + 2
+
+    if not blocks:
+        blocks = [stream_data]
+
+    chunks: list[str] = []
     for block in blocks:
+        bn = len(block)
+        i = 0
         line_parts: list[str] = []
-        for m in token_re.finditer(block):
-            lit, op, tj_arr, _dx, dy, tstar = m.groups()
-            if lit is not None and op in (b"Tj", b"'", b'"'):
-                txt = _decode_pdf_literal(lit[1:-1]) if lit.startswith(b"(") else _decode_pdf_hex(lit[1:-1])
-                if txt:
-                    if op in (b"'", b'"') and line_parts:
-                        chunks.append("".join(line_parts).strip())
-                        line_parts = []
-                    line_parts.append(txt)
-            elif tj_arr is not None:
+        last_str: str = ""
+        has_last = False
+        while i < bn:
+            b = block[i]
+            if b == 0x28:  # '(' literal string
+                raw_lit, i = _parse_pdf_literal_at(block, i)
+                last_str = _decode_pdf_literal(raw_lit)
+                has_last = True
+                continue
+            if b == 0x3C and i + 1 < bn and block[i + 1 : i + 2] != b"<":  # '<hex>'
+                end_h = block.find(b">", i + 1)
+                if end_h != -1 and end_h - i < 8192:
+                    last_str = _decode_pdf_hex(block[i + 1 : end_h])
+                    has_last = True
+                    i = end_h + 1
+                    continue
+            if b == 0x5B:  # '[' TJ array
+                j = i + 1
                 arr_parts: list[str] = []
-                for am in re.finditer(rb"\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]*>|(-?\d+(?:\.\d+)?)", tj_arr):
-                    raw_tok = am.group(0)
-                    num_tok = am.group(1)
-                    if num_tok is not None:
-                        try:
-                            if float(num_tok) < -180:
-                                arr_parts.append(" ")
-                        except ValueError:
-                            pass
-                    elif raw_tok.startswith(b"("):
-                        arr_parts.append(_decode_pdf_literal(raw_tok[1:-1]))
-                    elif raw_tok.startswith(b"<"):
-                        arr_parts.append(_decode_pdf_hex(raw_tok[1:-1]))
-                if arr_parts:
-                    line_parts.append("".join(arr_parts))
-            elif dy is not None:
-                try:
-                    if abs(float(dy)) > 1.0 and line_parts:
-                        chunks.append("".join(line_parts).strip())
+                num_buf = bytearray()
+                while j < bn and block[j] != 0x5D:
+                    cb = block[j]
+                    if cb == 0x28:
+                        raw_lit, j = _parse_pdf_literal_at(block, j)
+                        arr_parts.append(_decode_pdf_literal(raw_lit))
+                        num_buf.clear()
+                    elif cb == 0x3C and j + 1 < bn and block[j + 1 : j + 2] != b"<":
+                        eh = block.find(b">", j + 1)
+                        if eh != -1:
+                            arr_parts.append(_decode_pdf_hex(block[j + 1 : eh]))
+                            j = eh + 1
+                        else:
+                            j += 1
+                        num_buf.clear()
+                    elif cb in b"-+0123456789.":
+                        num_buf.append(cb)
+                        j += 1
+                    else:
+                        if num_buf:
+                            try:
+                                if float(num_buf) < -180:
+                                    arr_parts.append(" ")
+                            except ValueError:
+                                pass
+                            num_buf.clear()
+                        j += 1
+                if num_buf:
+                    try:
+                        if float(num_buf) < -180:
+                            arr_parts.append(" ")
+                    except ValueError:
+                        pass
+                i = j + 1 if j < bn else bn
+                # Check if followed by TJ
+                k = i
+                while k < bn and block[k : k + 1] in (b" ", b"\t", b"\r", b"\n"):
+                    k += 1
+                if block[k : k + 2] == b"TJ":
+                    if arr_parts:
+                        line_parts.append("".join(arr_parts))
+                    i = k + 2
+                continue
+            if b == 0x54 and i + 1 < bn:  # T*, Td, TD, Tj, TJ
+                nb = block[i + 1 : i + 2]
+                if nb == b"j":
+                    if has_last and last_str:
+                        line_parts.append(last_str)
+                    has_last = False
+                    i += 2
+                    continue
+                if nb in (b"*", b"d", b"D"):
+                    if line_parts:
+                        txt_line = "".join(line_parts).strip()
+                        if txt_line:
+                            chunks.append(txt_line)
                         line_parts = []
-                except ValueError:
-                    pass
-            elif tstar is not None and line_parts:
-                chunks.append("".join(line_parts).strip())
-                line_parts = []
+                    i += 2
+                    continue
+            if b in (0x27, 0x22):  # ' or "
+                if line_parts:
+                    txt_line = "".join(line_parts).strip()
+                    if txt_line:
+                        chunks.append(txt_line)
+                    line_parts = []
+                if has_last and last_str:
+                    line_parts.append(last_str)
+                has_last = False
+                i += 1
+                continue
+            i += 1
         if line_parts:
-            chunks.append("".join(line_parts).strip())
-    return "\n".join(c for c in chunks if c)
+            txt_line = "".join(line_parts).strip()
+            if txt_line:
+                chunks.append(txt_line)
+    return "\n".join(chunks)
 
 
 def _decompress_stream(dict_part: bytes, body: bytes) -> tuple[bytes, str | None]:
@@ -225,15 +358,17 @@ def extract_pdf(file_path: Path) -> dict[str, Any]:
     page_objs = re.findall(rb"/Type\s*/Page\b(?!s)", raw)
     declared_pages = len(page_objs)
 
-    # Extract streams associated with content (ignore pure image XObjects)
+    # Extract streams linearly (ReDoS-free) with a hard time cap
     pages_text: list[str] = []
     image_stream_count = 0
     unreadable_streams = 0
-    stream_pattern = re.compile(rb"<<(.*?)>>\s*stream\r?\n(.*?)\r?\n?endstream", re.S)
+    deadline = time.monotonic() + 8.0
 
     content_index = 0
-    for m in stream_pattern.finditer(raw):
-        dict_part, body = m.group(1), m.group(2)
+    for dict_part, body in _iter_pdf_streams_linear(raw, max_seconds=8.0):
+        if time.monotonic() >= deadline:
+            warnings.append("PDF parsing hit safety time limit on a large file; remaining pages were skipped — please review extracted topics.")
+            break
         if b"/Subtype" in dict_part and b"/Image" in dict_part:
             image_stream_count += 1
             continue
@@ -292,7 +427,7 @@ def extract_pdf(file_path: Path) -> dict[str, Any]:
 
     full_text = "\n\n".join(
         f"--- {p['label']} ---\n{p['text']}" for p in labeled_pages if p["text"].strip()
-    )
+    ).replace("\x00", "")
 
     if not full_text.strip():
         status = "needs_ocr"

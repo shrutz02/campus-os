@@ -1537,14 +1537,21 @@ class handler(BaseHTTPRequestHandler):
         object_path = f"{uid}/{doc_id}_{_safe_filename(orig_name)}"
         mime = f["content_type"] or mimetypes.guess_type(orig_name)[0] or "application/octet-stream"
 
-        # Upload binary directly to private Supabase Storage bucket (RLS enforced)
-        sb.storage_upload(object_path, raw_data, content_type=mime)
-
-        # Write to ephemeral /tmp only for parsing, then delete immediately
+        # Extract text natively first with a safe fallback (never crash upload!)
         tmp_path = Path("/tmp") / f"{doc_id}_{_safe_filename(orig_name)}"
+        ext_res: dict[str, Any] = {"text": "", "page_count": 0, "warnings": [], "method": "none", "status": "needs_ocr"}
         try:
             tmp_path.write_bytes(raw_data)
-            ext_res = extract_document(tmp_path, orig_name)
+            try:
+                ext_res = extract_document(tmp_path, orig_name)
+            except Exception as parse_exc:
+                ext_res = {
+                    "text": "",
+                    "page_count": 0,
+                    "warnings": [f"Automatic text extraction encountered an issue ({parse_exc}). File saved safely — add modules manually or enable GEMINI_API_KEY for OCR."],
+                    "method": "parser_error",
+                    "status": "needs_ocr",
+                }
             text = ext_res.get("text", "")
             warnings = list(ext_res.get("warnings") or [])
             method = ext_res.get("method", "native")
@@ -1564,6 +1571,12 @@ class handler(BaseHTTPRequestHandler):
                     tmp_path.unlink()
             except Exception:
                 pass
+
+        # Clean NUL bytes that Postgres TEXT columns reject!
+        text = text.replace("\x00", "")
+
+        # Upload binary to private Supabase Storage bucket (RLS enforced)
+        sb.storage_upload(object_path, raw_data, content_type=mime)
 
         ai_struct = extract_syllabus_with_ai(text, subject_name, doc_type) if text.strip() else None
         if ai_struct and ai_struct.get("modules"):
