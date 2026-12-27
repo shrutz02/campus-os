@@ -728,8 +728,19 @@ document.addEventListener("click", async (e) => {
     if (action === "open-att-log") { openAttendanceLogModal(); return; }
     if (action === "open-att-settings") { openAttendanceSettingsModal(); return; }
     if (action === "sim-preset") {
-      state.simAttend = Number(target.dataset.attend || 0);
-      state.simMiss = Number(target.dataset.miss || 0);
+      state.simAttend = Math.max(0, Number(target.dataset.attend || 0));
+      state.simMiss = Math.max(0, Number(target.dataset.miss || 0));
+      render(); return;
+    }
+    if (action === "sim-step") {
+      const delta = Number(target.dataset.delta || 0);
+      if (target.dataset.field === "attend") state.simAttend = Math.max(0, Math.min(200, Number(state.simAttend || 0) + delta));
+      else state.simMiss = Math.max(0, Math.min(200, Number(state.simMiss || 0) + delta));
+      render(); return;
+    }
+    if (action === "sim-reset") {
+      state.simAttend = 0;
+      state.simMiss = 0;
       render(); return;
     }
     if (action === "quick-att") {

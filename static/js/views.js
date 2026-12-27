@@ -960,26 +960,73 @@ export function renderAttendanceView(state) {
   const simAttend = Number(state.simAttend ?? 0);
   const simMiss = Number(state.simMiss ?? 0);
 
-  let simHtml = `<div class="form-hint">Select a subject to run hypothetical attendance projections.</div>`;
+  let simHtml = `<div class="form-hint">Pick a subject above to preview how your attendance changes.</div>`;
   if (simSub) {
-    const newA = simSub.attended + simAttend;
-    const newC = simSub.conducted + simAttend + simMiss;
+    const curA = simSub.attended;
+    const curC = simSub.conducted;
+    const curPct = curC > 0 ? (curA / curC) * 100 : null;
+    const newA = curA + simAttend;
+    const newC = curC + simAttend + simMiss;
     const pct = newC > 0 ? (newA / newC) * 100 : null;
-    const delta = pct != null ? pct - simSub.min_pct : null;
-    const badgeCls = pct == null ? "" : pct + 1e-9 < simSub.min_pct ? "badge-danger" : pct + 1e-9 < simSub.pref_pct ? "badge-warning" : "badge-success";
-    const statusTxt = pct == null ? "No classes" : pct + 1e-9 < simSub.min_pct ? `Below ${simSub.min_pct}%` : pct + 1e-9 < simSub.pref_pct ? `Buffer Zone (${simSub.min_pct}–${simSub.pref_pct}%)` : `Safe (≥${simSub.pref_pct}%)`;
+    const delta = pct != null && curPct != null ? pct - curPct : null;
+    const isBelow = pct != null && pct + 1e-9 < simSub.min_pct;
+    const isBuffer = pct != null && !isBelow && pct + 1e-9 < simSub.pref_pct;
+    const isSafe = pct != null && !isBelow && !isBuffer;
+    const alertCls = isBelow ? "alert-danger" : isBuffer ? "alert-warning" : isSafe ? "alert-success" : "alert-info";
+    const barColor = isBelow ? "var(--danger)" : isBuffer ? "var(--warning)" : isSafe ? "var(--success)" : "var(--accent)";
+    const statusTxt = pct == null ? "No classes yet" : isBelow ? "Below minimum" : isBuffer ? "Close to limit" : "Safe";
+    const badgeCls = isBelow ? "badge-danger" : isBuffer ? "badge-warning" : isSafe ? "badge-success" : "";
+
+    let recoveryNeeded = 0;
+    if (isBelow && simSub.min_pct < 100) {
+      const t = simSub.min_pct / 100;
+      recoveryNeeded = Math.max(0, Math.ceil((t * newC - newA) / (1 - t) - 1e-9));
+    }
+
+    let verdict = "";
+    if (curC === 0 && simAttend === 0 && simMiss === 0) {
+      verdict = `No classes logged for this subject yet. Tap <strong>Edit</strong> to enter your current counts, or tap a button above to test a scenario.`;
+    } else if (simAttend === 0 && simMiss === 0) {
+      verdict = `Currently <strong>${curPct.toFixed(1)}%</strong> (${curA}/${curC}). Use <strong>+</strong> or the quick buttons above to test skipping or attending classes.`;
+    } else if (curC === 0 && simAttend === 0 && simMiss > 0) {
+      verdict = `You haven't logged past classes yet, so missing ${simMiss} right now starts you at <strong>0%</strong>. Try adding classes you've already attended first.`;
+    } else if (isSafe) {
+      verdict = `You're good! You stay above your <strong>${simSub.pref_pct}%</strong> target.`;
+    } else if (isBuffer) {
+      verdict = `Careful — still above the <strong>${simSub.min_pct}%</strong> minimum, but below your <strong>${simSub.pref_pct}%</strong> safety goal.`;
+    } else {
+      verdict = `This drops you below <strong>${simSub.min_pct}%</strong>. After this, you'd need to attend <strong>${recoveryNeeded}</strong> straight class${recoveryNeeded === 1 ? "" : "es"} to recover.`;
+    }
+
     simHtml = `
-      <div class="alert ${badgeCls === "badge-danger" ? "alert-danger" : badgeCls === "badge-warning" ? "alert-warning" : badgeCls === "badge-success" ? "alert-success" : "alert-info"}">
-        <div style="flex:1;">
-          <div class="row-between">
-            <strong>Projected: ${pct != null ? `${pct.toFixed(2)}%` : "—"} (${newA}/${newC})</strong>
-            <span class="badge ${badgeCls}">${esc(statusTxt)}</span>
+      <div class="alert ${alertCls}" style="flex-direction:column;gap:10px;padding:14px;">
+        <div class="row-between" style="width:100%;align-items:center;">
+          <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;">
+            ${curPct != null ? `<span style="font-size:13px;color:var(--text-muted);text-decoration:${(simAttend || simMiss) ? "line-through" : "none"};">${curPct.toFixed(1)}%</span>` : ""}
+            ${curPct != null && (simAttend || simMiss) ? `<span style="color:var(--text-muted);">→</span>` : ""}
+            <strong style="font-size:24px;line-height:1;letter-spacing:-0.02em;">${pct != null ? `${pct.toFixed(1)}%` : "—"}</strong>
+            ${delta != null && (simAttend || simMiss) ? `<span class="badge ${delta >= 0 ? "badge-success" : "badge-danger"}">${delta >= 0 ? "+" : ""}${delta.toFixed(1)}%</span>` : ""}
           </div>
-          <div class="form-hint mt-1" style="color:var(--text-secondary);">
-            Formula: (${simSub.attended} + ${simAttend}) / (${simSub.conducted} + ${simAttend} + ${simMiss}) = ${newA}/${newC}
-            ${delta != null ? ` · ${delta >= 0 ? "+" : ""}${delta.toFixed(2)}% vs ${simSub.min_pct}% minimum` : ""}
-          </div>
+          <span class="badge ${badgeCls}">${esc(statusTxt)}</span>
         </div>
+        ${pct != null ? `
+          <div style="position:relative;width:100%;margin-top:2px;">
+            <div class="progress-track" style="height:10px;">
+              <div class="progress-fill" style="width:${Math.min(100, Math.max(0, pct))}%;background:${barColor};transition:width .2s ease;"></div>
+            </div>
+            <div title="Minimum ${simSub.min_pct}%" style="position:absolute;top:-3px;bottom:-3px;left:${simSub.min_pct}%;width:2px;background:var(--danger);opacity:0.85;"></div>
+            <div title="Safe goal ${simSub.pref_pct}%" style="position:absolute;top:-3px;bottom:-3px;left:${simSub.pref_pct}%;width:2px;background:var(--success);opacity:0.85;"></div>
+          </div>
+          <div class="row-between form-hint" style="width:100%;font-size:11px;margin-top:-4px;">
+            <span>${newA} attended out of ${newC} total</span>
+            <span>Red line: ${simSub.min_pct}% · Green: ${simSub.pref_pct}%</span>
+          </div>
+        ` : ""}
+        <div style="font-size:12.5px;line-height:1.45;width:100%;">${verdict}</div>
+        <details style="width:100%;font-size:11.5px;color:var(--text-secondary);">
+          <summary style="cursor:pointer;user-select:none;">Show the math</summary>
+          <div style="margin-top:4px;font-family:var(--mono);">(${curA} + ${simAttend}) ÷ (${curC} + ${simAttend} + ${simMiss}) = ${newA} ÷ ${newC}${pct != null ? ` = ${pct.toFixed(2)}%` : ""}</div>
+        </details>
       </div>
     `;
   }
@@ -1063,14 +1110,23 @@ export function renderAttendanceView(state) {
                 </div>
                 <div class="grid-2 mt-2" style="gap:8px;font-size:12.5px;">
                   <div style="padding:8px 10px;border-radius:8px;background:var(--bg-subtle);">
-                    <div><strong>Can skip (≥${x.min_pct}% min):</strong> ${x.can_miss_min} class(es)</div>
-                    <div class="form-hint">${esc(x.can_miss_min_info?.formula || "")}</div>
+                    <div class="form-hint">Safe to skip (stay ≥${x.min_pct}%)</div>
+                    <div style="font-size:16px;font-weight:700;margin-top:2px;">${x.conducted > 0 ? `${x.can_miss_min} class${x.can_miss_min === 1 ? "" : "es"}` : "—"}</div>
                   </div>
                   <div style="padding:8px 10px;border-radius:8px;background:var(--bg-subtle);">
-                    <div><strong>Can skip (≥${x.pref_pct}% pref):</strong> ${x.can_miss_pref} class(es)</div>
-                    <div class="form-hint">${esc(x.can_miss_pref_info?.formula || "")}</div>
+                    <div class="form-hint">Safe to skip (stay ≥${x.pref_pct}%)</div>
+                    <div style="font-size:16px;font-weight:700;margin-top:2px;">${x.conducted > 0 ? `${x.can_miss_pref} class${x.can_miss_pref === 1 ? "" : "es"}` : "—"}</div>
                   </div>
                 </div>
+                ${x.conducted > 0 ? `
+                  <details class="mt-2" style="font-size:11.5px;color:var(--text-secondary);">
+                    <summary style="cursor:pointer;user-select:none;">How this is calculated</summary>
+                    <div class="mt-1" style="font-family:var(--mono);font-size:11px;line-height:1.5;">
+                      <div>≥${x.min_pct}%: ${esc(x.can_miss_min_info?.formula || "")}</div>
+                      <div>≥${x.pref_pct}%: ${esc(x.can_miss_pref_info?.formula || "")}</div>
+                    </div>
+                  </details>
+                ` : ""}
                 ${x.band === "below_min" ? `
                   <div class="alert alert-danger mt-2" style="padding:8px 10px;">
                     <div><strong>Recovery (${x.min_pct}%):</strong> ${x.must_attend_min_info?.impossible ? "Mathematically impossible" : `Attend next <strong>${x.must_attend_min}</strong> consecutive class(es)`}. <span class="form-hint">${esc(x.must_attend_min_info?.formula || "")}</span></div>
@@ -1096,25 +1152,48 @@ export function renderAttendanceView(state) {
 
         <div class="stack">
           <div class="card stack">
-            <div class="card-title">Interactive Attendance Simulator</div>
+            <div class="row-between">
+              <div>
+                <div class="card-title">What-If Calculator</div>
+                <div class="form-hint">See what happens before you skip a class.</div>
+              </div>
+              ${(simAttend > 0 || simMiss > 0) ? `<button type="button" class="btn btn-sm btn-ghost" data-action="sim-reset">Reset</button>` : ""}
+            </div>
             <div class="field">
-              <label>Subject</label>
+              <label>Pick a subject</label>
               <select id="sim-subject-select" class="select">
-                ${subs.map((x) => `<option value="${esc(x.subject_id)}" ${x.subject_id === simSubId ? "selected" : ""}>${esc(x.subject_name)} (${x.current_pct != null ? x.current_pct + "%" : "—"})</option>`).join("")}
+                ${subs.map((x) => `<option value="${esc(x.subject_id)}" ${x.subject_id === simSubId ? "selected" : ""}>${esc(x.subject_name)} — ${x.current_pct != null ? `${x.current_pct}% (${x.attended}/${x.conducted})` : "0/0 (New)"}</option>`).join("")}
               </select>
             </div>
-            <div class="row-wrap">
-              <button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="0" data-miss="2">Miss next 2</button>
-              <button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="0" data-miss="3">Miss next 3</button>
-              ${simSub?.quick_scenarios?.scheduled_next_10_days ? `<button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="${simSub.quick_scenarios.scheduled_next_10_days}" data-miss="0">Attend next 10 days (${simSub.quick_scenarios.scheduled_next_10_days})</button>` : ""}
-              ${simSub?.must_attend_pref ? `<button type="button" class="btn btn-sm" data-action="sim-preset" data-attend="${simSub.must_attend_pref}" data-miss="0">Reach ${simSub.pref_pct}% (+${simSub.must_attend_pref})</button>` : ""}
+            <div>
+              <div class="form-hint mb-1">Quick scenarios</div>
+              <div class="row-wrap" style="gap:6px;">
+                <button type="button" class="btn btn-sm ${simAttend === 0 && simMiss === 1 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="0" data-miss="1">Skip 1</button>
+                <button type="button" class="btn btn-sm ${simAttend === 0 && simMiss === 2 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="0" data-miss="2">Skip 2</button>
+                <button type="button" class="btn btn-sm ${simAttend === 0 && simMiss === 3 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="0" data-miss="3">Skip 3</button>
+                <button type="button" class="btn btn-sm ${simAttend === 5 && simMiss === 0 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="5" data-miss="0">Attend 5</button>
+                ${simSub?.must_attend_pref ? `<button type="button" class="btn btn-sm ${simAttend === simSub.must_attend_pref && simMiss === 0 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="${simSub.must_attend_pref}" data-miss="0">Reach ${simSub.pref_pct}% (+${simSub.must_attend_pref})</button>` : ""}
+              </div>
             </div>
-            <div class="form-grid">
-              <div class="field"><label>Attend next (y)</label><input id="sim-attend-input" type="number" min="0" max="200" class="input" value="${simAttend}" /></div>
-              <div class="field"><label>Miss next (x)</label><input id="sim-miss-input" type="number" min="0" max="200" class="input" value="${simMiss}" /></div>
+            <div class="grid-2" style="gap:10px;">
+              <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-subtle);text-align:center;">
+                <div style="font-size:11.5px;font-weight:600;color:var(--success);margin-bottom:6px;">Classes I'll attend</div>
+                <div class="row" style="justify-content:center;gap:6px;">
+                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="attend" data-delta="-1" aria-label="Decrease attend">−</button>
+                  <input id="sim-attend-input" type="number" min="0" max="200" class="input" style="width:56px;text-align:center;font-weight:700;padding:4px 6px;" value="${simAttend}" />
+                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="attend" data-delta="1" aria-label="Increase attend">+</button>
+                </div>
+              </div>
+              <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-subtle);text-align:center;">
+                <div style="font-size:11.5px;font-weight:600;color:var(--danger);margin-bottom:6px;">Classes I'll miss</div>
+                <div class="row" style="justify-content:center;gap:6px;">
+                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="miss" data-delta="-1" aria-label="Decrease miss">−</button>
+                  <input id="sim-miss-input" type="number" min="0" max="200" class="input" style="width:56px;text-align:center;font-weight:700;padding:4px 6px;" value="${simMiss}" />
+                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="miss" data-delta="1" aria-label="Increase miss">+</button>
+                </div>
+              </div>
             </div>
             ${simHtml}
-            <div class="form-hint">Note: Attendance tracking guides scheduling decisions and never guarantees university exam eligibility.</div>
           </div>
 
           <div class="card stack-sm">
@@ -1123,7 +1202,9 @@ export function renderAttendanceView(state) {
               <button class="btn btn-sm btn-ghost" data-nav="settings">Edit Timetable</button>
             </div>
             ${ttToday.length ? ttToday.map((slot) => {
-              const matched = (state.subjects || []).find((x) => x.name.toLowerCase() === String(slot.subject).toLowerCase() || String(slot.subject).toLowerCase().includes(x.name.toLowerCase()));
+              const slotLow = String(slot.subject).trim().toLowerCase();
+              const matched = (state.subjects || []).find((x) => x.name.trim().toLowerCase() === slotLow)
+                || (state.subjects || []).find((x) => slotLow.includes(x.name.trim().toLowerCase()));
               return `
                 <div class="row-between" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);gap:6px;">
                   <div style="min-width:0;">
