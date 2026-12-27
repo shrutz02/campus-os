@@ -949,16 +949,170 @@ export function renderMentorView(state) {
   `;
 }
 
+function matchAttSubject(slotName, attSubjects) {
+  const low = String(slotName || "").trim().toLowerCase();
+  if (!low) return null;
+  return (attSubjects || []).find((x) => (x.subject_name || "").trim().toLowerCase() === low)
+    || (attSubjects || []).find((x) => low.includes((x.subject_name || "").trim().toLowerCase()) || (x.subject_name || "").trim().toLowerCase().includes(low))
+    || null;
+}
+
+function getUpcomingSlotsForSubject(subjectName, timetable, maxCount = 3, startDate = new Date(), includeStart = true) {
+  const low = String(subjectName || "").trim().toLowerCase();
+  if (!low || !timetable) return [];
+  const results = [];
+  const dayFull = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const startOffset = includeStart ? 0 : 1;
+  for (let d = startOffset; d < 45 && results.length < maxCount; d++) {
+    const dt = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + d);
+    const slots = timetable[dayFull[dt.getDay()]] || [];
+    for (const sl of slots) {
+      const sLow = String(sl.subject || "").trim().toLowerCase();
+      if (sLow === low) {
+        const lbl = d === 0 ? `Today (${sl.start})` : d === 1 ? `Tomorrow (${sl.start})` : `${dayShort[dt.getDay()]} ${dt.getDate()} (${sl.start})`;
+        results.push({ label: lbl, day: dayShort[dt.getDay()], dateNum: dt.getDate(), start: sl.start, end: sl.end });
+        if (results.length >= maxCount) break;
+      }
+    }
+  }
+  return results;
+}
+
+function evalDaySlots(dayDate, timetable, attSubjects, offsetFromToday = 0) {
+  const dayFull = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const dayName = dayFull[dayDate.getDay()];
+  const rawSlots = (timetable && timetable[dayName]) || [];
+  const seenCount = {};
+  const totalOnDay = {};
+  for (const sl of rawSlots) {
+    const matched = matchAttSubject(sl.subject, attSubjects);
+    const key = matched ? matched.subject_id : `raw:${sl.subject}`;
+    totalOnDay[key] = (totalOnDay[key] || 0) + 1;
+  }
+
+  let mustCount = 0;
+  let warnCount = 0;
+  let safeCount = 0;
+  let unknownCount = 0;
+
+  const items = rawSlots.map((sl) => {
+    const matched = matchAttSubject(sl.subject, attSubjects);
+    if (!matched) {
+      unknownCount++;
+      return { slot: sl, subject: null, status: "unmatched", badge: "Not tracked", badgeCls: "", detail: "Add this subject to track attendance.", curPct: null, skipPct: null, nextDates: [] };
+    }
+    const key = matched.subject_id;
+    seenCount[key] = (seenCount[key] || 0) + 1;
+    const seqNum = seenCount[key];
+    const dayTotal = totalOnDay[key];
+    const A = matched.attended;
+    const C = matched.conducted;
+    const minP = matched.min_pct;
+    const prefP = matched.pref_pct;
+
+    if (C === 0) {
+      unknownCount++;
+      return {
+        slot: sl, subject: matched, status: "no_data", badge: "Log counts first", badgeCls: "",
+        detail: `No classes logged yet (0/0). Attend or tap Edit to add past counts.`,
+        curPct: null, skipPct: null, nextDates: [],
+      };
+    }
+
+    const curPct = (A / C) * 100;
+    const skipPct = (A / (C + seqNum)) * 100;
+    const attendPct = ((A + seqNum) / (C + seqNum)) * 100;
+    const nextDates = getUpcomingSlotsForSubject(matched.subject_name, timetable, 3, dayDate, false);
+    const seqNote = dayTotal > 1 ? ` (skipping ${seqNum} of ${dayTotal} today)` : "";
+
+    let status, badge, badgeCls, detail;
+    if (skipPct + 1e-9 < minP) {
+      mustCount++;
+      status = "must";
+      badge = "Must attend";
+      badgeCls = "badge-danger";
+      const t = minP / 100;
+      const needNow = minP >= 100 ? null : Math.max(1, Math.ceil((t * C - A) / (1 - t) - 1e-9));
+      const recDates = needNow ? getUpcomingSlotsForSubject(matched.subject_name, timetable, Math.min(3, needNow), dayDate, true) : [];
+      detail = curPct + 1e-9 < minP
+        ? `Currently <strong>${curPct.toFixed(1)}%</strong> (${A}/${C}). Skipping drops you to <strong>${skipPct.toFixed(1)}%</strong>. ${needNow ? `Attend <strong>${needNow}</strong> straight${recDates.length ? `: ${recDates.map((x) => x.label).join(", ")}` : ""}.` : ""}`
+        : `Skipping${seqNote} drops you to <strong>${skipPct.toFixed(1)}%</strong> — below ${minP}%. Attending moves you to <strong>${attendPct.toFixed(1)}%</strong>.`;
+    } else if (skipPct + 1e-9 < prefP) {
+      warnCount++;
+      status = "warn";
+      badge = "Better attend";
+      badgeCls = "badge-warning";
+      detail = `Skipping${seqNote} drops you to <strong>${skipPct.toFixed(1)}%</strong> (above ${minP}% min, below ${prefP}% goal).`;
+    } else {
+      safeCount++;
+      status = "safe";
+      badge = "Safe to skip";
+      badgeCls = "badge-success";
+      const skipsLeft = Math.max(0, Math.floor((A / (prefP / 100)) - C + 1e-9));
+      detail = `Even if you skip${seqNote}, you stay at <strong>${skipPct.toFixed(1)}%</strong> (≥${prefP}% goal · ${skipsLeft} safe skip${skipsLeft === 1 ? "" : "s"} left).`;
+    }
+    return { slot: sl, subject: matched, status, badge, badgeCls, detail, curPct, skipPct, attendPct, nextDates, dayTotal, seqNum };
+  });
+
+  // Whole-day skip impact summary (unique subjects affected)
+  const uniqueImpact = [];
+  const seenImpact = new Set();
+  for (const it of items) {
+    if (!it.subject || it.subject.conducted === 0 || seenImpact.has(it.subject.subject_id)) continue;
+    seenImpact.add(it.subject.subject_id);
+    const id = it.subject.subject_id;
+    const cnt = totalOnDay[id];
+    const afterPct = (it.subject.attended / (it.subject.conducted + cnt)) * 100;
+    const cls = afterPct + 1e-9 < it.subject.min_pct ? "must" : afterPct + 1e-9 < it.subject.pref_pct ? "warn" : "safe";
+    uniqueImpact.push({ name: it.subject.subject_name, cnt, afterPct, cls, minP: it.subject.min_pct, prefP: it.subject.pref_pct });
+  }
+
+  let dayStatus = "empty";
+  let verdict = `No classes scheduled on ${dayName} — free day!`;
+  if (rawSlots.length > 0) {
+    if (mustCount > 0) {
+      dayStatus = "must";
+      verdict = `Don't skip ${offsetFromToday === 0 ? "today" : dayName} — <strong>${mustCount}</strong> class${mustCount === 1 ? "" : "es"} must attend${safeCount ? `, ${safeCount} safe to skip` : ""}.`;
+    } else if (warnCount > 0) {
+      dayStatus = "warn";
+      verdict = `Better to attend ${offsetFromToday === 0 ? "today" : dayName} — <strong>${warnCount}</strong> class${warnCount === 1 ? "" : "es"} would dip below your preferred goal.`;
+    } else if (safeCount > 0 && unknownCount === 0) {
+      dayStatus = "safe";
+      verdict = `Yes! All <strong>${safeCount}</strong> class${safeCount === 1 ? "" : "es"} on ${offsetFromToday === 0 ? "today" : dayName} are safe to skip.`;
+    } else if (safeCount > 0) {
+      dayStatus = "safe";
+      verdict = `<strong>${safeCount}</strong> safe to skip, <strong>${unknownCount}</strong> need attendance counts first.`;
+    } else {
+      dayStatus = "unknown";
+      verdict = `Enter your current attended/total counts (tap <strong>Edit Counts</strong> above) so I can tell you what's safe to skip.`;
+    }
+  }
+
+  return { dayName, rawSlots, items, mustCount, warnCount, safeCount, unknownCount, dayStatus, verdict, uniqueImpact };
+}
+
 export function renderAttendanceView(state) {
   const att = state.attendance || { settings: { min_attendance_pct: 75, preferred_attendance_pct: 80, attendance_rounding: "exact" }, overall: { attended: 0, conducted: 0, missed: 0, current_pct: null, cancelled: 0 }, counts: { below_min: 0, buffer_zone: 0, above_pref: 0, no_classes: 0 }, subjects: [], records: [] };
   const s = att.settings || {};
   const ov = att.overall || {};
   const cnt = att.counts || {};
   const subs = att.subjects || [];
+  const timetable = state.profile?.weekly_timetable || {};
   const simSubId = state.simSubjectId || (subs[0]?.subject_id || "");
   const simSub = subs.find((x) => x.subject_id === simSubId) || null;
   const simAttend = Number(state.simAttend ?? 0);
   const simMiss = Number(state.simMiss ?? 0);
+  const simDayOffset = Math.max(0, Math.min(6, Number(state.simDayOffset ?? 0)));
+
+  const nowDt = new Date();
+  const dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const dt = new Date(nowDt.getFullYear(), nowDt.getMonth(), nowDt.getDate() + i);
+    const ev = evalDaySlots(dt, timetable, subs, i);
+    return { offset: i, date: dt, short: i === 0 ? "Today" : dayShort[dt.getDay()], num: dt.getDate(), ...ev };
+  });
+  const activeDay = weekDays[simDayOffset] || weekDays[0];
 
   let simHtml = `<div class="form-hint">Pick a subject above to preview how your attendance changes.</div>`;
   if (simSub) {
@@ -1031,8 +1185,6 @@ export function renderAttendanceView(state) {
     `;
   }
 
-  const todayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date().getDay()];
-  const ttToday = ((state.profile?.weekly_timetable || {})[todayName]) || [];
   const subjMap = Object.fromEntries((state.subjects || []).map((x) => [x.id, x]));
 
   return `
@@ -1127,15 +1279,29 @@ export function renderAttendanceView(state) {
                     </div>
                   </details>
                 ` : ""}
-                ${x.band === "below_min" ? `
+                ${x.band === "below_min" ? (() => {
+                  const recCount = x.must_attend_min_info?.impossible ? 0 : (x.must_attend_min || 0);
+                  const nextDates = recCount > 0 ? getUpcomingSlotsForSubject(x.subject_name, timetable, Math.min(4, recCount), nowDt, true) : [];
+                  return `
                   <div class="alert alert-danger mt-2" style="padding:8px 10px;">
-                    <div><strong>Recovery (${x.min_pct}%):</strong> ${x.must_attend_min_info?.impossible ? "Mathematically impossible" : `Attend next <strong>${x.must_attend_min}</strong> consecutive class(es)`}. <span class="form-hint">${esc(x.must_attend_min_info?.formula || "")}</span></div>
-                  </div>
-                ` : x.band === "buffer_zone" ? `
+                    <div>
+                      <strong>Recovery (${x.min_pct}%):</strong> ${x.must_attend_min_info?.impossible ? "Mathematically impossible" : `Attend next <strong>${x.must_attend_min}</strong> consecutive class(es)`}.
+                      ${nextDates.length ? `<div class="form-hint mt-1" style="color:var(--text-primary);">Go on: <strong>${nextDates.map((d) => esc(d.label)).join(" · ")}</strong></div>` : ""}
+                    </div>
+                  </div>`;
+                })() : x.band === "buffer_zone" ? (() => {
+                  const nextDates = x.must_attend_pref > 0 ? getUpcomingSlotsForSubject(x.subject_name, timetable, Math.min(3, x.must_attend_pref), nowDt, true) : [];
+                  return `
                   <div class="alert alert-warning mt-2" style="padding:8px 10px;">
-                    <div><strong>To reach ${x.pref_pct}% target:</strong> Attend next <strong>${x.must_attend_pref}</strong> consecutive class(es). Safety buffer above ${x.min_pct}% is only <strong>+${x.safety_buffer_pct}%</strong>.</div>
-                  </div>
-                ` : x.warning ? `<div class="alert alert-warning mt-2" style="padding:8px 10px;">${esc(x.warning)}</div>` : ""}
+                    <div>
+                      <strong>To reach ${x.pref_pct}% target:</strong> Attend next <strong>${x.must_attend_pref}</strong> consecutive class(es). Buffer above ${x.min_pct}%: <strong>+${x.safety_buffer_pct}%</strong>.
+                      ${nextDates.length ? `<div class="form-hint mt-1" style="color:var(--text-primary);">Go on: <strong>${nextDates.map((d) => esc(d.label)).join(" · ")}</strong></div>` : ""}
+                    </div>
+                  </div>`;
+                })() : x.band === "above_pref" ? (() => {
+                  const nextSkip = getUpcomingSlotsForSubject(x.subject_name, timetable, 1, nowDt, true);
+                  return nextSkip.length ? `<div class="form-hint mt-2">Next class: <strong>${esc(nextSkip[0].label)}</strong> ${x.can_miss_pref > 0 ? `· <span style="color:var(--success);font-weight:600;">Safe to skip</span>` : `· Attend to stay ≥${x.pref_pct}%`}</div>` : "";
+                })() : x.warning ? `<div class="alert alert-warning mt-2" style="padding:8px 10px;">${esc(x.warning)}</div>` : ""}
                 ${x.feasibility && !x.feasibility.achievable_min ? `<div class="alert alert-danger mt-2" style="padding:8px 10px;">⚠ ${esc(x.feasibility.message)}</div>` : ""}
                 ${compKeys.length ? `
                   <div class="row-wrap mt-2">
@@ -1154,19 +1320,85 @@ export function renderAttendanceView(state) {
           <div class="card stack">
             <div class="row-between">
               <div>
-                <div class="card-title">What-If Calculator</div>
-                <div class="form-hint">See what happens before you skip a class.</div>
+                <div class="card-title">Can I Skip? · By Day</div>
+                <div class="form-hint">Uses your live attendance &amp; weekly timetable.</div>
               </div>
-              ${(simAttend > 0 || simMiss > 0) ? `<button type="button" class="btn btn-sm btn-ghost" data-action="sim-reset">Reset</button>` : ""}
+              <button class="btn btn-sm btn-ghost" data-nav="settings">Edit Timetable</button>
             </div>
-            <div class="field">
-              <label>Pick a subject</label>
-              <select id="sim-subject-select" class="select">
-                ${subs.map((x) => `<option value="${esc(x.subject_id)}" ${x.subject_id === simSubId ? "selected" : ""}>${esc(x.subject_name)} — ${x.current_pct != null ? `${x.current_pct}% (${x.attended}/${x.conducted})` : "0/0 (New)"}</option>`).join("")}
-              </select>
+            <div style="display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;">
+              ${weekDays.map((d) => {
+                const dotColor = d.dayStatus === "must" ? "var(--danger)" : d.dayStatus === "warn" ? "var(--warning)" : d.dayStatus === "safe" ? "var(--success)" : "var(--text-muted)";
+                const isActive = d.offset === simDayOffset;
+                return `
+                  <button type="button" class="btn btn-sm ${isActive ? "btn-primary" : ""}" data-action="att-day-select" data-offset="${d.offset}" style="flex:1;min-width:54px;flex-direction:column;gap:2px;padding:6px 4px;line-height:1.15;">
+                    <span style="font-size:10.5px;opacity:${isActive ? 1 : 0.78};">${esc(d.short)}</span>
+                    <span style="font-size:12.5px;font-weight:700;">${d.num}</span>
+                    <span style="width:6px;height:6px;border-radius:50%;background:${isActive ? "#fff" : dotColor};opacity:${d.rawSlots.length ? 1 : 0.3};"></span>
+                  </button>
+                `;
+              }).join("")}
             </div>
-            <div>
-              <div class="form-hint mb-1">Quick scenarios</div>
+            <div class="alert ${activeDay.dayStatus === "must" ? "alert-danger" : activeDay.dayStatus === "warn" ? "alert-warning" : activeDay.dayStatus === "safe" ? "alert-success" : "alert-info"}" style="font-size:12.5px;padding:10px 12px;">
+              <div>${activeDay.verdict}</div>
+            </div>
+            ${activeDay.items.length ? `
+              <div class="stack-sm">
+                ${activeDay.items.map((it) => {
+                  const borderCol = it.status === "must" ? "var(--danger)" : it.status === "warn" ? "var(--warning)" : it.status === "safe" ? "var(--success)" : "var(--border)";
+                  return `
+                    <div style="border:1px solid var(--border);border-left:3.5px solid ${borderCol};border-radius:var(--radius-sm);padding:10px 11px;background:var(--bg-subtle);">
+                      <div class="row-between" style="gap:6px;align-items:flex-start;">
+                        <div style="min-width:0;">
+                          <div style="font-weight:700;font-size:13px;">${esc(it.slot.subject)}</div>
+                          <div class="form-hint">${esc(it.slot.start)}–${esc(it.slot.end)}${it.subject ? ` · Now: ${it.subject.attended}/${it.subject.conducted}${it.curPct != null ? ` (${it.curPct.toFixed(1)}%)` : ""}` : ""}</div>
+                        </div>
+                        <span class="badge ${it.badgeCls}" style="flex-shrink:0;">${esc(it.badge)}</span>
+                      </div>
+                      <div class="form-hint mt-1" style="font-size:11.8px;line-height:1.4;color:var(--text-secondary);">${it.detail}</div>
+                      ${activeDay.offset === 0 && it.subject ? `
+                        <div class="row mt-2" style="gap:5px;justify-content:flex-end;">
+                          <span class="form-hint" style="margin-right:auto;font-size:11px;">Mark today:</span>
+                          <button class="btn btn-sm" style="color:var(--success);padding:3px 9px;" data-action="quick-att" data-subject-id="${esc(it.subject.subject_id)}" data-start="${esc(it.slot.start)}" data-status="present">Present</button>
+                          <button class="btn btn-sm" style="color:var(--danger);padding:3px 9px;" data-action="quick-att" data-subject-id="${esc(it.subject.subject_id)}" data-start="${esc(it.slot.start)}" data-status="absent">Absent</button>
+                          <button class="btn btn-sm" style="padding:3px 9px;" data-action="quick-att" data-subject-id="${esc(it.subject.subject_id)}" data-start="${esc(it.slot.start)}" data-status="cancelled">Cancelled</button>
+                        </div>
+                      ` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+              ${activeDay.uniqueImpact.length > 0 ? `
+                <details style="font-size:11.5px;color:var(--text-secondary);">
+                  <summary style="cursor:pointer;user-select:none;">If I skip ALL of ${esc(activeDay.dayName)}</summary>
+                  <div class="stack-sm mt-1">
+                    ${activeDay.uniqueImpact.map((u) => `
+                      <div class="row-between" style="font-size:11.5px;padding:4px 8px;border-radius:6px;background:var(--bg-subtle);">
+                        <span>${esc(u.name)}${u.cnt > 1 ? ` (${u.cnt} classes)` : ""}</span>
+                        <strong style="color:${u.cls === "must" ? "var(--danger)" : u.cls === "warn" ? "var(--warning)" : "var(--success)"};">${u.afterPct.toFixed(1)}%</strong>
+                      </div>
+                    `).join("")}
+                  </div>
+                </details>
+              ` : ""}
+            ` : `<div class="form-hint">No lectures configured for ${esc(activeDay.dayName)}. Add slots under Settings → Weekly College Timetable.</div>`}
+            <div class="form-hint" style="font-size:11px;">${activeDay.offset > 0 ? "Preview assumes attendance stays unchanged until this day." : "Pick a future day above to plan ahead."}</div>
+          </div>
+
+          <details class="card" style="padding:14px 16px;" ${(simAttend > 0 || simMiss > 0) ? "open" : ""}>
+            <summary style="cursor:pointer;font-weight:700;font-size:14px;user-select:none;display:flex;align-items:center;justify-content:space-between;">
+              <span>Custom What-If Calculator</span>
+              <span class="form-hint" style="font-weight:500;">Tap to test custom numbers</span>
+            </summary>
+            <div class="stack mt-3">
+              <div class="row-between">
+                <div class="field" style="flex:1;">
+                  <label>Pick a subject</label>
+                  <select id="sim-subject-select" class="select">
+                    ${subs.map((x) => `<option value="${esc(x.subject_id)}" ${x.subject_id === simSubId ? "selected" : ""}>${esc(x.subject_name)} — ${x.current_pct != null ? `${x.current_pct}% (${x.attended}/${x.conducted})` : "0/0 (New)"}</option>`).join("")}
+                  </select>
+                </div>
+                ${(simAttend > 0 || simMiss > 0) ? `<button type="button" class="btn btn-sm btn-ghost" data-action="sim-reset" style="margin-top:18px;">Reset</button>` : ""}
+              </div>
               <div class="row-wrap" style="gap:6px;">
                 <button type="button" class="btn btn-sm ${simAttend === 0 && simMiss === 1 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="0" data-miss="1">Skip 1</button>
                 <button type="button" class="btn btn-sm ${simAttend === 0 && simMiss === 2 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="0" data-miss="2">Skip 2</button>
@@ -1174,54 +1406,27 @@ export function renderAttendanceView(state) {
                 <button type="button" class="btn btn-sm ${simAttend === 5 && simMiss === 0 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="5" data-miss="0">Attend 5</button>
                 ${simSub?.must_attend_pref ? `<button type="button" class="btn btn-sm ${simAttend === simSub.must_attend_pref && simMiss === 0 ? "btn-primary" : ""}" data-action="sim-preset" data-attend="${simSub.must_attend_pref}" data-miss="0">Reach ${simSub.pref_pct}% (+${simSub.must_attend_pref})</button>` : ""}
               </div>
-            </div>
-            <div class="grid-2" style="gap:10px;">
-              <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-subtle);text-align:center;">
-                <div style="font-size:11.5px;font-weight:600;color:var(--success);margin-bottom:6px;">Classes I'll attend</div>
-                <div class="row" style="justify-content:center;gap:6px;">
-                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="attend" data-delta="-1" aria-label="Decrease attend">−</button>
-                  <input id="sim-attend-input" type="number" min="0" max="200" class="input" style="width:56px;text-align:center;font-weight:700;padding:4px 6px;" value="${simAttend}" />
-                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="attend" data-delta="1" aria-label="Increase attend">+</button>
-                </div>
-              </div>
-              <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-subtle);text-align:center;">
-                <div style="font-size:11.5px;font-weight:600;color:var(--danger);margin-bottom:6px;">Classes I'll miss</div>
-                <div class="row" style="justify-content:center;gap:6px;">
-                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="miss" data-delta="-1" aria-label="Decrease miss">−</button>
-                  <input id="sim-miss-input" type="number" min="0" max="200" class="input" style="width:56px;text-align:center;font-weight:700;padding:4px 6px;" value="${simMiss}" />
-                  <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="miss" data-delta="1" aria-label="Increase miss">+</button>
-                </div>
-              </div>
-            </div>
-            ${simHtml}
-          </div>
-
-          <div class="card stack-sm">
-            <div class="card-header">
-              <div class="card-title">Today's Timetable · ${todayName}</div>
-              <button class="btn btn-sm btn-ghost" data-nav="settings">Edit Timetable</button>
-            </div>
-            ${ttToday.length ? ttToday.map((slot) => {
-              const slotLow = String(slot.subject).trim().toLowerCase();
-              const matched = (state.subjects || []).find((x) => x.name.trim().toLowerCase() === slotLow)
-                || (state.subjects || []).find((x) => slotLow.includes(x.name.trim().toLowerCase()));
-              return `
-                <div class="row-between" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);gap:6px;">
-                  <div style="min-width:0;">
-                    <div style="font-weight:600;font-size:13px;">${esc(slot.subject)}</div>
-                    <div class="form-hint">${esc(slot.start)}–${esc(slot.end)}</div>
+              <div class="grid-2" style="gap:10px;">
+                <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-subtle);text-align:center;">
+                  <div style="font-size:11.5px;font-weight:600;color:var(--success);margin-bottom:6px;">Classes I'll attend</div>
+                  <div class="row" style="justify-content:center;gap:6px;">
+                    <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="attend" data-delta="-1" aria-label="Decrease attend">−</button>
+                    <input id="sim-attend-input" type="number" min="0" max="200" class="input" style="width:56px;text-align:center;font-weight:700;padding:4px 6px;" value="${simAttend}" />
+                    <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="attend" data-delta="1" aria-label="Increase attend">+</button>
                   </div>
-                  ${matched ? `
-                    <div class="row" style="gap:4px;">
-                      <button class="btn btn-sm" style="color:var(--success);" data-action="quick-att" data-subject-id="${esc(matched.id)}" data-start="${esc(slot.start)}" data-status="present">P</button>
-                      <button class="btn btn-sm" style="color:var(--danger);" data-action="quick-att" data-subject-id="${esc(matched.id)}" data-start="${esc(slot.start)}" data-status="absent">A</button>
-                      <button class="btn btn-sm" data-action="quick-att" data-subject-id="${esc(matched.id)}" data-start="${esc(slot.start)}" data-status="cancelled">C</button>
-                    </div>
-                  ` : `<span class="form-hint">Match subject name</span>`}
                 </div>
-              `;
-            }).join("") : `<div class="form-hint">No lectures configured for ${todayName}. Add slots under Settings → Weekly College Timetable to mark P/A/C in one click.</div>`}
-          </div>
+                <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-subtle);text-align:center;">
+                  <div style="font-size:11.5px;font-weight:600;color:var(--danger);margin-bottom:6px;">Classes I'll miss</div>
+                  <div class="row" style="justify-content:center;gap:6px;">
+                    <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="miss" data-delta="-1" aria-label="Decrease miss">−</button>
+                    <input id="sim-miss-input" type="number" min="0" max="200" class="input" style="width:56px;text-align:center;font-weight:700;padding:4px 6px;" value="${simMiss}" />
+                    <button type="button" class="btn btn-sm" style="min-width:30px;padding:4px 8px;" data-action="sim-step" data-field="miss" data-delta="1" aria-label="Increase miss">+</button>
+                  </div>
+                </div>
+              </div>
+              ${simHtml}
+            </div>
+          </details>
         </div>
       </div>
 

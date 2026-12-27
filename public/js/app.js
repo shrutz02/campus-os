@@ -62,6 +62,7 @@ const state = {
   simSubjectId: "",
   simAttend: 0,
   simMiss: 0,
+  simDayOffset: 0,
 };
 
 function applyTheme(theme) {
@@ -741,6 +742,10 @@ document.addEventListener("click", async (e) => {
     if (action === "sim-reset") {
       state.simAttend = 0;
       state.simMiss = 0;
+      render(); return;
+    }
+    if (action === "att-day-select") {
+      state.simDayOffset = Math.max(0, Math.min(6, Number(target.dataset.offset || 0)));
       render(); return;
     }
     if (action === "quick-att") {
