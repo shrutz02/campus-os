@@ -330,11 +330,19 @@ function openAddSubjectModal() {
 
 function openUploadModal(preselectedSubjectId = "") {
   const subjOpts = state.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === preselectedSubjectId ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  const ai = state.aiStatus || {};
   showModal({
     title: "Upload Academic Material",
     large: true,
     body: `
       <form id="modal-upload-form" class="stack">
+        <div class="alert ${ai.configured ? "alert-success" : "alert-info"}" style="font-size:12px;">
+          <div>
+            ${ai.configured
+              ? `<strong>AI Vision Parser Active (${esc(ai.label)})</strong> — syllabus photos, scanned PDFs, and tables are parsed accurately with exact Hrs/CO and unit structure.`
+              : `<strong>Offline Table Parser Active</strong> — works great on text PDFs/DOCX/PPTX. For <strong>photos/screenshots or scanned PDFs</strong> with exact table reading, add a free <code>GEMINI_API_KEY</code> in Vercel Environment Variables.`}
+          </div>
+        </div>
         <div class="form-grid">
           <div class="field">
             <label>Link to Subject</label>

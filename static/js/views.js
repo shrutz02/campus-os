@@ -512,6 +512,7 @@ function renderSubjectDetail(detail, state) {
               <div class="module-head">
                 <div>
                   <strong>Module ${esc(mod.module_number)}: ${esc(mod.title)}</strong>
+                  ${mod.description ? `<span class="badge badge-info ml-1">${esc(mod.description)}</span>` : ""}
                   <span class="badge ml-1">${doneCnt}/${mTopics.length} done</span>
                 </div>
                 <div class="row">

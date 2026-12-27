@@ -143,26 +143,60 @@ def ocr_file_with_gemini(file_path: Path, mime_type: str) -> str | None:
         return None
 
 
+SYLLABUS_SCHEMA_PROMPT = (
+    "You are an expert engineering university syllabus parser. Extract ONLY what is explicitly present "
+    "in the syllabus table/document — NEVER invent topics or omit '# Self-learning' topics. "
+    "Skip headers/footers, recommended books, and grading tables. Preserve exact unit numbers (1.1, 1.2, ...), "
+    "module hours & CO in module description (e.g. '9 Hrs · CO1'), and '# Self-learning:' prefixes. "
+    "Return strict JSON matching this schema:\n"
+    '{"subject_name": "", "subject_code": "", "credits": null, "modules": ['
+    '{"module_number": 1, "title": "...", "description": "9 Hrs · CO1", "topics": ['
+    '{"title": "1.1 ...", "subtopics": ["..."], '
+    '"topic_type": "concept|derivation|numerical|programming|practical", '
+    '"estimated_minutes": 60, "difficulty": 3, "prerequisite_title": null, '
+    '"notes": "", "weightage_source": "official"}]}], "warnings": []}'
+)
+
+
+def extract_syllabus_from_file_with_gemini(
+    file_path: Path, mime_type: str, subject_name: str = "", doc_type: str = "syllabus"
+) -> dict[str, Any] | None:
+    """Send PDF or syllabus photo directly to Gemini multimodal vision for accurate table extraction."""
+    status = get_ai_status()
+    if status["provider"] != "gemini":
+        return None
+    if file_path.stat().st_size > 10 * 1024 * 1024:
+        return None
+    try:
+        raw = file_path.read_bytes()
+        prompt = (
+            f"Subject hint: {subject_name or 'Auto-detect from document'}\n"
+            f"Document type: {doc_type}\n"
+            "Read the entire table carefully column by column (Module No., Unit No., Details/Contents, Hrs., CO) "
+            "and return the structured JSON syllabus."
+        )
+        out = _call_gemini(prompt, system_prompt=SYLLABUS_SCHEMA_PROMPT, inline_file=(raw, mime_type), json_mode=True)
+        parsed = json.loads(out)
+        if isinstance(parsed, dict) and isinstance(parsed.get("modules"), list) and parsed["modules"]:
+            parsed["method"] = "gemini_vision"
+            return parsed
+    except Exception:
+        return None
+    return None
+
+
 def extract_syllabus_with_ai(text: str, subject_name: str, doc_type: str = "syllabus") -> dict[str, Any] | None:
     """Try server-side LLM extraction if configured. Returns None on fallback."""
     status = get_ai_status()
     if not status["configured"] or not text.strip():
         return None
 
-    system_prompt = (
-        "You are an engineering university syllabus analyzer. Extract ONLY what is present in the text. "
-        "Do NOT invent topics. Return strict JSON with schema: "
-        '{"modules": [{"module_number": 1, "title": "...", "description": "...", "topics": ['
-        '{"title": "...", "subtopics": ["..."], "topic_type": "concept|derivation|numerical|programming|practical", '
-        '"estimated_minutes": 45, "difficulty": 3, "prerequisite_title": null, '
-        '"weightage_source": "official|pyq|estimated"}]}], "warnings": ["..."]}.'
-    )
-    prompt = f"Subject: {subject_name}\nDocument type: {doc_type}\n\nDocument text:\n{text[:24000]}"
+    prompt = f"Subject: {subject_name}\nDocument type: {doc_type}\n\nDocument text:\n{text[:28000]}"
     try:
         if status["provider"] == "gemini":
-            raw = _call_gemini(prompt, system_prompt=system_prompt, json_mode=True)
+            raw = _call_gemini(prompt, system_prompt=SYLLABUS_SCHEMA_PROMPT, json_mode=True)
         else:
-            raw = _call_openai(prompt, system_prompt=system_prompt, json_mode=True)
+            raw = _call_openai(prompt, system_prompt=SYLLABUS_SCHEMA_PROMPT, json_mode=True)
         parsed = json.loads(raw)
         if isinstance(parsed, dict) and isinstance(parsed.get("modules"), list):
             parsed["method"] = status["provider"]

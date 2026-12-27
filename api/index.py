@@ -26,6 +26,7 @@ if str(ROOT_DIR) not in sys.path:
 from ai_provider import (
     analyze_pyq_against_topics,
     ask_mentor,
+    extract_syllabus_from_file_with_gemini,
     extract_syllabus_with_ai,
     get_ai_status,
     ocr_file_with_gemini,
@@ -1636,11 +1637,15 @@ class handler(BaseHTTPRequestHandler):
         object_path = f"{uid}/{doc_id}_{_safe_filename(orig_name)}"
         mime = f["content_type"] or mimetypes.guess_type(orig_name)[0] or "application/octet-stream"
 
-        # Extract text natively first with a safe fallback (never crash upload!)
+        # Extract directly via Gemini Vision first when configured (best table/photo accuracy!),
+        # otherwise use fast O(N) native parser + heuristic unit/table analyzer.
         tmp_path = Path("/tmp") / f"{doc_id}_{_safe_filename(orig_name)}"
         ext_res: dict[str, Any] = {"text": "", "page_count": 0, "warnings": [], "method": "none", "status": "needs_ocr"}
+        vision_struct: dict[str, Any] | None = None
         try:
             tmp_path.write_bytes(raw_data)
+            if get_ai_status()["provider"] == "gemini" and doc_type == "syllabus" and (mime == "application/pdf" or mime.startswith("image/")):
+                vision_struct = extract_syllabus_from_file_with_gemini(tmp_path, mime, subject_name, doc_type)
             try:
                 ext_res = extract_document(tmp_path, orig_name)
             except Exception as parse_exc:
@@ -1656,7 +1661,7 @@ class handler(BaseHTTPRequestHandler):
             method = ext_res.get("method", "native")
             status = ext_res.get("status", "partial")
 
-            if not text.strip() and get_ai_status()["provider"] == "gemini":
+            if not text.strip() and not vision_struct and get_ai_status()["provider"] == "gemini":
                 if mime == "application/pdf" or mime.startswith("image/"):
                     ocr_txt = ocr_file_with_gemini(tmp_path, mime)
                     if ocr_txt:
@@ -1677,15 +1682,23 @@ class handler(BaseHTTPRequestHandler):
         # Upload binary to private Supabase Storage bucket (RLS enforced)
         sb.storage_upload(object_path, raw_data, content_type=mime)
 
-        ai_struct = extract_syllabus_with_ai(text, subject_name, doc_type) if text.strip() else None
-        if ai_struct and ai_struct.get("modules"):
-            modules_extracted = ai_struct["modules"]
-            warnings.extend(ai_struct.get("warnings") or [])
-            method = f"{method}+{ai_struct.get('method', 'ai')}"
+        if vision_struct and vision_struct.get("modules"):
+            modules_extracted = vision_struct["modules"]
+            warnings = [w for w in warnings if "OCR" not in w and "no readable text" not in w.lower()]
+            warnings.extend(vision_struct.get("warnings") or [])
+            method = "gemini_vision"
+            status = "extracted"
+            ai_struct = vision_struct
         else:
-            heur = parse_syllabus_heuristic(text, doc_type)
-            modules_extracted = heur["modules"]
-            warnings.extend(heur.get("warnings") or [])
+            ai_struct = extract_syllabus_with_ai(text, subject_name, doc_type) if text.strip() else None
+            if ai_struct and ai_struct.get("modules"):
+                modules_extracted = ai_struct["modules"]
+                warnings.extend(ai_struct.get("warnings") or [])
+                method = f"{method}+{ai_struct.get('method', 'ai')}"
+            else:
+                heur = parse_syllabus_heuristic(text, doc_type)
+                modules_extracted = heur["modules"]
+                warnings.extend(heur.get("warnings") or [])
 
         pyq_hits: list[dict[str, Any]] = []
         if doc_type == "pyq" and subject_id and text.strip():
@@ -1696,6 +1709,13 @@ class handler(BaseHTTPRequestHandler):
                 sb.update("topics", {"weightage_source": "pyq", "weightage_score": hit["weightage_score"], "updated_at": now}, {"id": f"eq.{hit['topic_id']}"})
 
         detected_subject = detect_subject_meta(text, orig_name)
+        if ai_struct:
+            if ai_struct.get("subject_name"):
+                detected_subject["name"] = str(ai_struct["subject_name"]).strip()
+            if ai_struct.get("subject_code"):
+                detected_subject["code"] = str(ai_struct["subject_code"]).strip().upper()
+            if ai_struct.get("credits"):
+                detected_subject["credits"] = ai_struct["credits"]
         metadata = {
             "extracted_modules_count": len(modules_extracted),
             "extracted_topics_count": sum(len(m.get("topics") or []) for m in modules_extracted),

@@ -659,6 +659,29 @@ def estimate_topic_difficulty(title: str, topic_type: str) -> int:
     return 3
 
 
+def _split_comma_outside_parens(text: str) -> list[str]:
+    """Split on ',' or ';' except when nested inside parentheses like 'K-Map (2,3,4 Variable)'."""
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+        if ch in (",", ";") and depth == 0:
+            item = "".join(buf).strip(" .;-")
+            if 2 <= len(item) <= 95:
+                parts.append(item)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip(" .;-")
+    if 2 <= len(tail) <= 95:
+        parts.append(tail)
+    return parts
+
+
 def _split_inline_topics(line: str) -> list[str]:
     """Split a dense syllabus paragraph separated by semicolons/commas into clean topics."""
     if ";" in line:
@@ -670,80 +693,222 @@ def _split_inline_topics(line: str) -> list[str]:
     return [p for p in parts if len(p) >= 3 and len(p) <= 140]
 
 
+UNIT_NUMBERED_RE = re.compile(r"^(\d+\.\d+(?:\.\d+)?)\s+(.+)$")
+SELF_LEARNING_RE = re.compile(r"^(?:#\s*)?self[- ]?learning(?:\s+topic)?\s*[:\-–]?\s*(.+)$", re.I)
+NOISE_LINE_RE = re.compile(
+    r"^(?:somaiya vidyavihar|k\s*j\s*somaiya|svu-kjsse|foet dated|ac dated|fy\s*b\.?\s*tech|"
+    r"module\s*no\.?\b|unit\s*no\.?\b|sr\.?\s*no\.?\b|details\s*\||contents\s*\||"
+    r"hrs\.?$|hours$|credits?\s*assigned|teaching scheme|examination scheme|"
+    r"total\s*\d*$|page\s*\d+$|\d+/\d+$|note\s*:.*|students should prepare.*)$",
+    re.I,
+)
+STOP_SECTION_RE = re.compile(
+    r"^(?:textbooks?|references?|recommended books?|suggested readings?|laboratory outcomes?)\b",
+    re.I,
+)
+SKIP_SECTION_RE = re.compile(
+    r"^(?:course prerequisites?|course objectives?|course outcomes?|grading|evaluation)\b",
+    re.I,
+)
+
+
+def _extract_hrs_co(text: str) -> tuple[str, str]:
+    """Strip trailing '09 CO1' / '10 hrs CO2' from a module title and return (clean_title, desc)."""
+    t = text.strip(" :-–—|")
+    hrs = ""
+    co = ""
+    m_co = re.search(r"\b(CO\s*\d+)\b\s*$", t, re.I)
+    if m_co:
+        co = re.sub(r"\s+", "", m_co.group(1)).upper()
+        t = t[: m_co.start()].strip(" :-–—|,·")
+    m_hrs = re.search(r"\b(\d{1,2})\s*(?:hrs?\.?|hours?)?\s*$", t, re.I)
+    if m_hrs and len(t[: m_hrs.start()].strip()) >= 3:
+        hrs_val = int(m_hrs.group(1))
+        if 1 <= hrs_val <= 60:
+            hrs = f"{hrs_val} Hrs"
+            t = t[: m_hrs.start()].strip(" :-–—|,·")
+    desc = " · ".join(p for p in (hrs, co) if p)
+    return t.strip(" :-–—|"), desc
+
+
 def parse_syllabus_heuristic(text: str, doc_type: str = "syllabus") -> dict[str, Any]:
-    """Deterministically structure extracted text into modules, topics, subtopics, and prerequisites."""
+    """Deterministically structure extracted text into modules, topics, subtopics, Hrs/CO & prerequisites.
+
+    Handles both classic 'Module 1: Title' layouts and Indian engineering table layouts
+    with numbered units (1.1, 1.2, ...), '# Self-learning topic:' rows, and Hrs./CO tags.
+    """
     if not text or not text.strip():
         return {"modules": [], "warnings": ["No text available to extract syllabus topics from."]}
 
     lines = [ln.strip() for ln in text.splitlines()]
     modules: list[dict[str, Any]] = []
     current_module: dict[str, Any] | None = None
+    last_topic: dict[str, Any] | None = None
     warnings: list[str] = []
+    in_ignored_section = False
     evidence = "pyq" if doc_type == "pyq" else ("official" if doc_type in ("syllabus", "academic_calendar", "exam_timetable") else "estimated")
 
-    def ensure_module(title: str, number: int) -> dict[str, Any]:
-        nonlocal current_module
-        mod = {"module_number": number, "title": title.strip(" :-–—") or f"Module {number}", "description": "", "topics": []}
+    def ensure_module(title: str, number: int, description: str = "") -> dict[str, Any]:
+        nonlocal current_module, last_topic, in_ignored_section
+        in_ignored_section = False
+        last_topic = None
+        clean_t, auto_desc = _extract_hrs_co(title)
+        mod = {
+            "module_number": number,
+            "title": clean_t or f"Module {number}",
+            "description": description or auto_desc,
+            "topics": [],
+        }
         modules.append(mod)
         current_module = mod
         return mod
 
+    def append_structured_topic(
+        mod: dict[str, Any],
+        title: str,
+        subtopics: list[str] | None = None,
+        notes: str = "",
+        unit_prefix: str = "",
+    ) -> dict[str, Any] | None:
+        nonlocal last_topic
+        before = len(mod["topics"])
+        display = f"{unit_prefix} {title}".strip() if unit_prefix else title
+        _append_topic(mod, display, evidence, subtopics=subtopics)
+        if len(mod["topics"]) > before:
+            t = mod["topics"][-1]
+            if notes:
+                t["notes"] = notes
+            last_topic = t
+            return t
+        return None
+
     for raw_line in lines:
         if not raw_line or raw_line.startswith("--- Page ") or raw_line.startswith("--- Slide "):
             continue
-        if re.match(r"^(course objectives?|course outcomes?|textbooks?|references?|grading|evaluation)\b", raw_line, re.I):
-            # Stop collecting topics under reference/textbook sections
-            if re.match(r"^(textbooks?|references?|recommended books?)\b", raw_line, re.I):
-                current_module = None
+        if NOISE_LINE_RE.match(raw_line):
+            continue
+        if STOP_SECTION_RE.match(raw_line):
+            in_ignored_section = True
+            current_module = None
+            last_topic = None
+            continue
+        if SKIP_SECTION_RE.match(raw_line):
+            in_ignored_section = True
             continue
 
+        # Classic "Module 1: Title" / "Unit II - Title" header
         hm = MODULE_HEADER_RE.match(raw_line)
         if hm:
             raw_num, raw_title = hm.group(1), hm.group(2)
-            # Parse Roman or integer number
             if raw_num.isdigit():
                 mnum = int(raw_num)
             else:
                 roman_map = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
                 mnum = roman_map.get(raw_num.upper(), len(modules) + 1)
-            # Handle "Module 1: Matrices - Eigenvalues, Rank" where header already packs topics
-            if raw_title and (":" in raw_title or ";" in raw_title):
+            if raw_title and (":" in raw_title or ";" in raw_title) and not re.search(r"\bCO\s*\d+\b", raw_title, re.I):
                 head, rest = re.split(r"[:;]", raw_title, maxsplit=1)
                 mod = ensure_module(head.strip(), mnum)
                 for chunk in _split_inline_topics(rest):
-                    _append_topic(mod, chunk, evidence)
+                    append_structured_topic(mod, chunk)
             else:
                 ensure_module(raw_title.strip() or f"Module {mnum}", mnum)
             continue
 
+        if in_ignored_section:
+            continue
+
+        # Self-learning row ('# Self-learning topic: Quine-McCluskey method')
+        sm = SELF_LEARNING_RE.match(raw_line)
+        if sm and current_module is not None:
+            sl_body = sm.group(1).strip(" .:-")
+            if ":" in sl_body:
+                head, tail = sl_body.split(":", 1)
+                subs = [s.strip(" .;-") for s in re.split(r"[,;]", tail) if 2 <= len(s.strip(" .;-")) <= 90]
+                append_structured_topic(
+                    current_module,
+                    f"# Self-learning: {head.strip()}",
+                    subtopics=subs,
+                    notes="Self-learning topic (#) — assessment may be included in laboratory.",
+                )
+            else:
+                append_structured_topic(
+                    current_module,
+                    f"# Self-learning: {sl_body}",
+                    subtopics=["Self-learning topic (#)"],
+                    notes="Self-learning topic (#) — assessment may be included in laboratory.",
+                )
+            continue
+
+        # Numbered unit row ('1.1 Number Systems and Conversions: Binary, Octal...')
+        um = UNIT_NUMBERED_RE.match(raw_line)
+        if um:
+            unit_no, body = um.group(1), um.group(2).strip()
+            major_num = int(unit_no.split(".")[0])
+            if current_module is None or (current_module["module_number"] != major_num and major_num == len(modules) + 1):
+                ensure_module(f"Module {major_num}", major_num)
+            if ":" in body and len(body.split(":", 1)[0]) < 75:
+                head, tail = body.split(":", 1)
+                subs = _split_comma_outside_parens(tail)
+                append_structured_topic(current_module, head.strip(" .-"), subtopics=subs, unit_prefix=unit_no)
+            else:
+                append_structured_topic(current_module, body, unit_prefix=unit_no)
+            continue
+
         if current_module is None:
-            if len(modules) == 0 and len(raw_line) >= 5 and len(raw_line) <= 180:
+            if len(modules) == 0 and 5 <= len(raw_line) <= 180:
                 ensure_module("General / Extracted Topics", 1)
             else:
                 continue
 
+        # Detect bullet item
         bm = TOPIC_BULLET_RE.match(raw_line)
-        candidate = bm.group(1).strip() if bm else raw_line
+        if bm:
+            candidate = bm.group(1).strip()
+            if len(candidate) < 4 or len(candidate) > 360:
+                continue
+            if ":" in candidate and len(candidate.split(":", 1)[0]) < 65:
+                head, tail = candidate.split(":", 1)
+                subs = [s.strip(" .;-") for s in re.split(r"[,;]", tail) if 2 <= len(s.strip(" .;-")) <= 90]
+                append_structured_topic(current_module, head.strip(" .-"), subtopics=subs)
+            else:
+                for chunk in _split_inline_topics(candidate):
+                    append_structured_topic(current_module, chunk)
+            continue
+
+        # Continuation line inside a numbered unit / previous topic (avoid fragmenting wrapped PDF lines!)
+        if last_topic is not None and (raw_line[0].islower() or "," in raw_line or raw_line.endswith(",")):
+            extra_subs = [s.strip(" .;-") for s in re.split(r"[,;]", raw_line) if 2 <= len(s.strip(" .;-")) <= 90]
+            if extra_subs:
+                merged = list(last_topic.get("subtopics") or [])
+                for es in extra_subs:
+                    if es not in merged and len(merged) < 12:
+                        merged.append(es)
+                last_topic["subtopics"] = merged
+                last_topic["estimated_minutes"] = estimate_topic_minutes(last_topic["topic_type"], len(merged))
+            continue
+
+        candidate = raw_line
         if len(candidate) < 4 or len(candidate) > 360:
             continue
         if re.match(r"^(hours?|credits?|lectures?|note:|marks?:)\s*\d*", candidate, re.I) and len(candidate) < 25:
             continue
-
-        # Handle "Topic: subtopic1, subtopic2" format
         if ":" in candidate and len(candidate.split(":", 1)[0]) < 65:
             head, tail = candidate.split(":", 1)
-            subtopics = [s.strip(" .;-") for s in re.split(r"[,;]", tail) if 2 <= len(s.strip(" .;-")) <= 90]
-            _append_topic(current_module, head.strip(" .-"), evidence, subtopics=subtopics)
+            subs = [s.strip(" .;-") for s in re.split(r"[,;]", tail) if 2 <= len(s.strip(" .;-")) <= 90]
+            append_structured_topic(current_module, head.strip(" .-"), subtopics=subs)
         else:
             for chunk in _split_inline_topics(candidate):
-                _append_topic(current_module, chunk, evidence)
+                append_structured_topic(current_module, chunk)
 
-    # Deduplicate empty modules
+    # Drop noise/header prefixes once real numbered modules exist
+    if any(m["title"] != "General / Extracted Topics" for m in modules):
+        modules = [m for m in modules if m["title"] != "General / Extracted Topics"]
+
+    # Deduplicate empty modules & link sequential prerequisites inside each module
     modules = [m for m in modules if m["topics"]]
     for idx, m in enumerate(modules, 1):
         if not m["module_number"]:
             m["module_number"] = idx
-        # Deduplicate topics within module while keeping order
         seen: set[str] = set()
         unique_topics = []
         for t in m["topics"]:
@@ -752,7 +917,6 @@ def parse_syllabus_heuristic(text: str, doc_type: str = "syllabus") -> dict[str,
                 seen.add(key)
                 unique_topics.append(t)
         m["topics"] = unique_topics[:25]
-        # Link sequential prerequisites inside a module
         for ti, t in enumerate(m["topics"]):
             t["recommended_order"] = ti + 1
             if ti > 0 and t["topic_type"] in ("derivation", "numerical", "programming", "practical"):
@@ -763,7 +927,7 @@ def parse_syllabus_heuristic(text: str, doc_type: str = "syllabus") -> dict[str,
     if not modules:
         warnings.append(
             "Could not automatically identify structured Module/Unit headings. "
-            "You can add modules and topics manually or configure an AI API key for deeper extraction."
+            "Add GEMINI_API_KEY in Vercel Environment Variables for accurate table/photo AI extraction, or add modules manually."
         )
 
     return {"modules": modules, "warnings": warnings}
