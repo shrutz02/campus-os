@@ -88,6 +88,7 @@ export async function api(path, options = {}) {
     }
     const err = new Error(errMsg);
     err.status = res.status;
+    err.code = (data && typeof data === "object" && data.code) || null;
     throw err;
   }
   return data;

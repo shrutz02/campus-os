@@ -91,16 +91,47 @@ class SupabaseClient:
         return h
 
     # ---------- Auth ----------
-    def auth_signup(self, name: str, email: str, password: str) -> dict[str, Any]:
+    def auth_signup(self, name: str, email: str, password: str, redirect_to: str | None = None) -> dict[str, Any]:
+        qs = f"?redirect_to={urllib.parse.quote(redirect_to, safe='')}" if redirect_to else ""
         _, payload = _http_json(
             "POST",
-            f"{self.url}/auth/v1/signup",
+            f"{self.url}/auth/v1/signup{qs}",
             headers=self._base_headers(use_user_jwt=False),
             body={
                 "email": email.strip().lower(),
                 "password": password,
                 "data": {"full_name": name.strip()},
             },
+        )
+        return payload if isinstance(payload, dict) else {}
+
+    def auth_resend_confirmation(self, email: str, redirect_to: str | None = None) -> dict[str, Any]:
+        body: dict[str, Any] = {"type": "signup", "email": email.strip().lower()}
+        qs = f"?redirect_to={urllib.parse.quote(redirect_to, safe='')}" if redirect_to else ""
+        _, payload = _http_json(
+            "POST",
+            f"{self.url}/auth/v1/resend{qs}",
+            headers=self._base_headers(use_user_jwt=False),
+            body=body,
+        )
+        return payload if isinstance(payload, dict) else {}
+
+    def auth_reset_password(self, email: str, redirect_to: str | None = None) -> dict[str, Any]:
+        qs = f"?redirect_to={urllib.parse.quote(redirect_to, safe='')}" if redirect_to else ""
+        _, payload = _http_json(
+            "POST",
+            f"{self.url}/auth/v1/recover{qs}",
+            headers=self._base_headers(use_user_jwt=False),
+            body={"email": email.strip().lower()},
+        )
+        return payload if isinstance(payload, dict) else {}
+
+    def auth_update_password(self, new_password: str) -> dict[str, Any]:
+        _, payload = _http_json(
+            "PUT",
+            f"{self.url}/auth/v1/user",
+            headers=self._base_headers(use_user_jwt=True),
+            body={"password": new_password},
         )
         return payload if isinstance(payload, dict) else {}
 

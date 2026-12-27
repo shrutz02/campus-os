@@ -5,7 +5,19 @@ import { gpaTrendChart, progressRing, weeklyBarChart } from "./charts.js";
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-export function renderAuthView(mode = "login") {
+export function renderAuthView(mode = "login", notice = null) {
+  const isReset = mode === "reset";
+  const isReg = mode === "register";
+  const noticeHtml = notice
+    ? `<div class="alert alert-${notice.kind === "error" ? "danger" : notice.kind === "success" ? "success" : "info"} mb-2" style="font-size:12.5px;">
+        <div style="flex:1;">
+          <strong>${esc(notice.title || (notice.kind === "error" ? "Authentication Error" : "Update"))}</strong>
+          <div style="margin-top:2px;">${esc(notice.message)}</div>
+          ${notice.code ? `<div class="form-hint" style="margin-top:3px;">Code: <code>${esc(notice.code)}</code></div>` : ""}
+          ${notice.showResend && notice.email ? `<button type="button" class="btn btn-sm mt-2" data-action="resend-confirmation" data-email="${esc(notice.email)}">Resend confirmation email</button>` : ""}
+        </div>
+      </div>`
+    : "";
   return `
     <div class="auth-shell">
       <div class="auth-hero">
@@ -32,29 +44,39 @@ export function renderAuthView(mode = "login") {
           </div>
         </div>
         <div class="auth-card">
-          <h2>${mode === "login" ? "Welcome back" : "Create your account"}</h2>
-          <p class="muted">${mode === "login" ? "Sign in to open your academic workspace." : "Start organizing your semester in under 2 minutes."}</p>
+          <h2>${isReset ? "Reset your password" : isReg ? "Create your account" : "Welcome back"}</h2>
+          <p class="muted">${isReset ? "We'll email you a link to set a new password." : isReg ? "Start organizing your semester in under 2 minutes." : "Sign in to open your academic workspace."}</p>
+          ${!isReset ? `
           <div class="auth-tabs">
             <button type="button" class="auth-tab ${mode === "login" ? "active" : ""}" data-auth-mode="login">Sign In</button>
-            <button type="button" class="auth-tab ${mode === "register" ? "active" : ""}" data-auth-mode="register">Create Account</button>
-          </div>
+            <button type="button" class="auth-tab ${isReg ? "active" : ""}" data-auth-mode="register">Create Account</button>
+          </div>` : ""}
+          ${noticeHtml}
           <form id="auth-form" class="stack" data-mode="${mode}">
-            ${mode === "register" ? `
+            ${isReg ? `
               <div class="field">
                 <label for="auth-name">Full Name</label>
                 <input id="auth-name" name="name" class="input" required placeholder="e.g. Aarav Patel" autocomplete="name" />
               </div>` : ""}
             <div class="field">
               <label for="auth-email">University Email</label>
-              <input id="auth-email" name="email" type="email" class="input" required placeholder="you@university.edu" autocomplete="email" />
+              <input id="auth-email" name="email" type="email" class="input" required placeholder="you@somaiya.edu" autocomplete="email" value="${esc(notice?.email || "")}" />
             </div>
+            ${!isReset ? `
             <div class="field">
-              <label for="auth-password">Password</label>
-              <input id="auth-password" name="password" type="password" class="input" required minlength="6" placeholder="At least 6 characters" autocomplete="${mode === "login" ? "current-password" : "new-password"}" />
-            </div>
-            <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;margin-top:4px;">
-              ${mode === "login" ? "Sign In to Campus OS" : "Create Account & Continue"}
+              <div class="row-between">
+                <label for="auth-password">Password</label>
+                ${mode === "login" ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:0 4px;font-size:11.5px;color:var(--accent);" data-auth-mode="reset">Forgot password?</button>` : ""}
+              </div>
+              <div style="position:relative;">
+                <input id="auth-password" name="password" type="password" class="input" style="padding-right:58px;" required minlength="6" placeholder="At least 6 characters" autocomplete="${mode === "login" ? "current-password" : "new-password"}" />
+                <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-pw" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:3px 7px;font-size:11px;">Show</button>
+              </div>
+            </div>` : ""}
+            <button type="submit" id="auth-submit-btn" class="btn btn-primary" style="width:100%;padding:10px;margin-top:4px;">
+              ${isReset ? "Send Reset Link" : isReg ? "Create Account & Continue" : "Sign In to Campus OS"}
             </button>
+            ${isReset ? `<button type="button" class="btn btn-ghost btn-sm" data-auth-mode="login">← Back to Sign In</button>` : ""}
           </form>
         </div>
       </div>

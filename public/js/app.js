@@ -37,6 +37,7 @@ const state = {
   gradingPresets: {},
   theme: localStorage.getItem("campus_os_theme") || "light",
   authMode: "login",
+  authNotice: null,
   view: "dashboard",
   sidebarOpen: false,
   onboardStep: 1,
@@ -75,6 +76,47 @@ async function boot() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   try {
+    // Handle Supabase email confirmation / password recovery redirects in URL hash or query
+    const hashParams = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search || "");
+    const hashError = hashParams.get("error_description") || queryParams.get("error_description");
+    const hashAccess = hashParams.get("access_token");
+    const hashRefresh = hashParams.get("refresh_token");
+    const hashType = hashParams.get("type");
+    if (hashError) {
+      state.authNotice = { kind: "error", title: "Email link error", message: hashError };
+      history.replaceState(null, "", window.location.pathname);
+    } else if (hashAccess) {
+      try {
+        const sres = await api("/api/auth/session-from-hash", {
+          method: "POST",
+          body: { access_token: hashAccess, refresh_token: hashRefresh || "" },
+        });
+        state.user = sres.user;
+        state.profile = sres.profile;
+        state.aiStatus = sres.ai || state.aiStatus;
+        history.replaceState(null, "", window.location.pathname);
+        if (hashType === "recovery") {
+          setTimeout(() => {
+            showModal({
+              title: "Set New Password",
+              body: `
+                <form id="modal-new-pw-form" class="stack">
+                  <div class="field"><label>New Password (at least 6 characters)</label><input class="input" type="password" name="password" minlength="6" required autocomplete="new-password" /></div>
+                  <div class="modal-foot" style="margin:0 -20px -18px;"><button type="submit" class="btn btn-primary">Update Password</button></div>
+                </form>
+              `,
+            });
+          }, 150);
+        } else {
+          toast("Email confirmed — welcome to Campus OS!", "success");
+        }
+      } catch (err) {
+        state.authNotice = { kind: "error", title: "Verification link failed", message: err.message, code: err.code };
+        history.replaceState(null, "", window.location.pathname);
+      }
+    }
+
     const cfg = await api("/api/config/status");
     state.aiStatus = cfg.ai;
     state.gradingPresets = cfg.grading_presets || {};
@@ -158,7 +200,7 @@ async function loadCalendarData() {
 function render() {
   const root = document.getElementById("app");
   if (!state.user) {
-    root.innerHTML = renderAuthView(state.authMode);
+    root.innerHTML = renderAuthView(state.authMode, state.authNotice);
     return;
   }
   if (!state.profile?.onboarding_completed) {
@@ -671,6 +713,7 @@ document.addEventListener("click", async (e) => {
 
   if (target.dataset.authMode) {
     state.authMode = target.dataset.authMode;
+    state.authNotice = null;
     render();
     return;
   }
@@ -711,6 +754,23 @@ document.addEventListener("click", async (e) => {
 
   try {
     if (action === "close-modal") { closeModal(); return; }
+    if (action === "toggle-pw") {
+      const inp = document.getElementById("auth-password");
+      if (inp) {
+        inp.type = inp.type === "password" ? "text" : "password";
+        target.textContent = inp.type === "password" ? "Show" : "Hide";
+      }
+      return;
+    }
+    if (action === "resend-confirmation") {
+      const email = target.dataset.email || (document.getElementById("auth-email")?.value || "").trim();
+      if (!email) { toast("Enter your email first.", "error"); return; }
+      target.disabled = true;
+      const res = await api("/api/auth/resend", { method: "POST", body: { email } });
+      state.authNotice = { kind: "success", title: "Confirmation email sent", message: res.message, email };
+      render();
+      return;
+    }
     if (action === "toggle-sidebar") { state.sidebarOpen = !state.sidebarOpen; render(); return; }
     if (action === "close-sidebar") { state.sidebarOpen = false; render(); return; }
     if (action === "dismiss-banner") { state.lastPlanBanner = null; render(); return; }
@@ -1053,29 +1113,70 @@ document.addEventListener("submit", async (e) => {
   try {
     if (form.id === "auth-form") {
       const mode = form.dataset.mode;
-      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
-      const res = await api(endpoint, { method: "POST", body: obj });
-      if (res.email_confirmation_required) {
-        toast(res.message || "Check your email to confirm your account, then sign in.", "success");
-        state.authMode = "login";
-        render();
-        return;
+      const submitBtn = document.getElementById("auth-submit-btn");
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = mode === "register" ? "Creating account…" : mode === "reset" ? "Sending reset link…" : "Signing in…";
       }
-      state.user = res.user;
-      state.profile = res.profile;
-      state.aiStatus = res.ai || state.aiStatus;
-      state.onboardStep = 1;
-      state.onboardDraft = {
-        college_name: "", degree: "B.Tech / B.E.", branch: "", year: 1, semester: 1,
-        grading_preset: res.profile?.grading_scale?.id || "kjsce_10",
-        target_sgpa: res.profile?.target_sgpa,
-        daily_study_hours: 3.5, weekend_study_hours: 5.0, preferred_timing: "evening",
-        initial_subjects: [],
-      };
-      await loadAllCoreData();
-      toast(mode === "register" ? "Account created!" : "Signed in!", "success");
-      render();
+      try {
+        if (mode === "reset") {
+          const res = await api("/api/auth/reset-password", { method: "POST", body: { email: obj.email } });
+          state.authNotice = { kind: "success", title: "Reset link sent", message: res.message, email: obj.email };
+          state.authMode = "login";
+          render();
+          return;
+        }
+        const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+        const res = await api(endpoint, { method: "POST", body: obj });
+        if (res.email_confirmation_required) {
+          state.authNotice = {
+            kind: "success",
+            title: "Confirm your email to continue",
+            message: res.message || "Check your email inbox (and Spam/Junk) to confirm your account, then sign in.",
+            email: obj.email,
+            showResend: true,
+          };
+          state.authMode = "login";
+          render();
+          return;
+        }
+        state.authNotice = null;
+        state.user = res.user;
+        state.profile = res.profile;
+        state.aiStatus = res.ai || state.aiStatus;
+        state.onboardStep = 1;
+        state.onboardDraft = {
+          college_name: "", degree: "B.Tech / B.E.", branch: "", year: 1, semester: 1,
+          grading_preset: res.profile?.grading_scale?.id || "kjsce_10",
+          target_sgpa: res.profile?.target_sgpa,
+          daily_study_hours: 3.5, weekend_study_hours: 5.0, preferred_timing: "evening",
+          initial_subjects: [],
+        };
+        await loadAllCoreData();
+        toast(mode === "register" ? "Account created!" : "Signed in!", "success");
+        render();
+      } catch (authErr) {
+        const msg = authErr.message || "Authentication failed.";
+        const low = msg.toLowerCase();
+        const isUnconfirmed = low.includes("not confirmed");
+        state.authNotice = {
+          kind: "error",
+          title: mode === "register" ? "Sign-up failed" : mode === "reset" ? "Password reset failed" : "Sign-in failed",
+          message: isUnconfirmed
+            ? `${msg} Click below to resend the verification email (also check your Spam/Junk folder).`
+            : msg,
+          code: authErr.code || (authErr.status ? `HTTP ${authErr.status}` : null),
+          email: obj.email || "",
+          showResend: isUnconfirmed,
+        };
+        render();
+      }
       return;
+    }
+
+    if (form.id === "modal-new-pw-form") {
+      const res = await api("/api/auth/update-password", { method: "POST", body: obj });
+      closeModal(); toast(res.message || "Password updated!", "success"); return;
     }
 
     if (form.id === "modal-subject-form") {

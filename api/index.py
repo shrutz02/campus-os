@@ -113,6 +113,14 @@ def _is_https(headers: Any) -> bool:
     return proto == "https" or bool(os.environ.get("VERCEL"))
 
 
+def _request_origin(headers: Any) -> str:
+    host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip()
+    if not host or not re.match(r"^[A-Za-z0-9.\-:]+$", host):
+        return ""
+    scheme = "https" if _is_https(headers) else "http"
+    return f"{scheme}://{host}"
+
+
 def _cookie_str(name: str, value: str, max_age: int, secure: bool) -> str:
     sec = "; Secure" if secure else ""
     return f"{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{sec}"
@@ -549,25 +557,56 @@ class handler(BaseHTTPRequestHandler):
                 pw = str(data.get("password") or "")
                 if len(name) < 2:
                     raise ValueError("Please enter your full name (at least 2 characters).")
+                if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                    raise ValueError("Please enter a valid email address.")
                 if len(pw) < 6:
                     raise ValueError("Password must be at least 6 characters.")
-                res = SupabaseClient().auth_signup(name, email, pw)
+                origin = _request_origin(self.headers)
+                try:
+                    res = SupabaseClient().auth_signup(name, email, pw, redirect_to=origin or None)
+                except SupabaseError as exc:
+                    low = str(exc).lower()
+                    if exc.code in ("user_already_exists", "email_exists") or "already registered" in low or "23505" in low:
+                        self._send_json(
+                            {"error": "An account with this email already exists. Please sign in or use Forgot password.", "code": "user_already_exists"},
+                            status=409,
+                        )
+                        return
+                    raise
                 access = res.get("access_token")
                 refresh = res.get("refresh_token")
-                sb_user = res.get("user")
+                sb_user = res.get("user") or (res if res.get("id") else None)
+                # Supabase returns empty identities[] when email is already registered & confirmation is enabled
+                if sb_user and isinstance(sb_user.get("identities"), list) and len(sb_user["identities"]) == 0:
+                    self._send_json(
+                        {
+                            "error": "An account with this email already exists. Please sign in (or click Forgot password if you don't remember your password).",
+                            "code": "user_already_exists",
+                        },
+                        status=409,
+                    )
+                    return
                 if not access:
-                    # Email confirmation enabled on Supabase project
                     self._send_json(
                         {
                             "email_confirmation_required": True,
-                            "message": "Account created! Please check your email inbox to confirm your address, then sign in.",
+                            "email": email,
+                            "message": f"Account created for {email}! Check your inbox (and Spam/Junk folder) for the confirmation link, then sign in.",
                         },
                         status=202,
                     )
                     return
                 user = _format_user(sb_user)
                 sb = SupabaseClient(access)
-                profile = _ensure_profile(sb, user)
+                try:
+                    profile = _ensure_profile(sb, user)
+                except SupabaseError as pexc:
+                    self._send_json(
+                        {"error": f"Account created, but profile setup failed: {pexc}", "code": pexc.code or "profile_error"},
+                        status=500,
+                        extra_cookies=self._session_cookies(access, refresh),
+                    )
+                    return
                 self._send_json(
                     {"user": user, "profile": profile, "ai": get_ai_status()},
                     status=201,
@@ -577,14 +616,66 @@ class handler(BaseHTTPRequestHandler):
 
             if method == "POST" and path == "/api/auth/login":
                 data = self._read_json()
-                res = SupabaseClient().auth_login(str(data.get("email") or ""), str(data.get("password") or ""))
+                email = str(data.get("email") or "").strip().lower()
+                pw = str(data.get("password") or "")
+                if not email or not pw:
+                    raise ValueError("Please enter both your email address and password.")
+                res = SupabaseClient().auth_login(email, pw)
                 access = res.get("access_token")
                 refresh = res.get("refresh_token")
                 sb_user = res.get("user")
                 if not access or not sb_user:
-                    raise ValueError("Invalid email or password.")
+                    self._send_json({"error": "Supabase did not return a session token. Please check your credentials and email confirmation status.", "code": "no_session"}, status=401)
+                    return
                 user = _format_user(sb_user)
                 sb = SupabaseClient(access)
+                try:
+                    profile = _ensure_profile(sb, user)
+                except SupabaseError as pexc:
+                    self._send_json(
+                        {"error": f"Sign-in succeeded, but profile loading failed: {pexc}", "code": pexc.code or "profile_error"},
+                        status=500,
+                        extra_cookies=self._session_cookies(access, refresh),
+                    )
+                    return
+                self._send_json(
+                    {"user": user, "profile": profile, "ai": get_ai_status()},
+                    extra_cookies=self._session_cookies(access, refresh),
+                )
+                return
+
+            if method == "POST" and path == "/api/auth/resend":
+                data = self._read_json()
+                email = str(data.get("email") or "").strip().lower()
+                if not email:
+                    raise ValueError("Please enter your email address first.")
+                origin = _request_origin(self.headers)
+                SupabaseClient().auth_resend_confirmation(email, redirect_to=origin or None)
+                self._send_json({"ok": True, "message": f"Confirmation email resent to {email}. Check your inbox and Spam/Junk folder."})
+                return
+
+            if method == "POST" and path == "/api/auth/reset-password":
+                data = self._read_json()
+                email = str(data.get("email") or "").strip().lower()
+                if not email:
+                    raise ValueError("Please enter your email address.")
+                origin = _request_origin(self.headers)
+                SupabaseClient().auth_reset_password(email, redirect_to=origin or None)
+                self._send_json({"ok": True, "message": f"If an account exists for {email}, a password reset link has been sent."})
+                return
+
+            if method == "POST" and path == "/api/auth/session-from-hash":
+                data = self._read_json()
+                access = str(data.get("access_token") or "").strip()
+                refresh = str(data.get("refresh_token") or "").strip() or None
+                if not access:
+                    raise ValueError("Missing access token.")
+                sb = SupabaseClient(access)
+                sb_user = sb.auth_get_user(access)
+                if not sb_user:
+                    self._send_json({"error": "Email link token is invalid or expired. Please sign in or request a new link."}, status=401)
+                    return
+                user = _format_user(sb_user)
                 profile = _ensure_profile(sb, user)
                 self._send_json(
                     {"user": user, "profile": profile, "ai": get_ai_status()},
@@ -616,6 +707,14 @@ class handler(BaseHTTPRequestHandler):
             if method == "GET":
                 self._route_get(sb, uid, user, path, qs, refresh_cookies)
             elif method == "POST":
+                if path == "/api/auth/update-password":
+                    data = self._read_json()
+                    new_pw = str(data.get("password") or "")
+                    if len(new_pw) < 6:
+                        raise ValueError("New password must be at least 6 characters.")
+                    sb.auth_update_password(new_pw)
+                    self._send_json({"ok": True, "message": "Password updated successfully."}, extra_cookies=refresh_cookies)
+                    return
                 self._route_post(sb, uid, user, path, refresh_cookies)
             elif method == "PUT":
                 self._route_put(sb, uid, user, path, refresh_cookies)
@@ -626,7 +725,7 @@ class handler(BaseHTTPRequestHandler):
 
         except SupabaseError as exc:
             status = exc.status if 400 <= exc.status < 600 else 500
-            self._send_json({"error": str(exc)}, status=status)
+            self._send_json({"error": str(exc), "code": exc.code}, status=status)
         except ValueError as exc:
             self._send_json({"error": str(exc)}, status=400)
         except Exception as exc:
