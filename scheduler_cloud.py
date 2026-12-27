@@ -71,11 +71,12 @@ def generate_study_plan_cloud(
     learn_queue: list[dict[str, Any]] = []
     revision_queue: list[dict[str, Any]] = []
 
+    mod_order = {m["id"]: int(m.get("module_number") or m.get("order_index") or 999) for m in modules}
     for sid, tlist in topics_by_subj.items():
         subj = subj_map.get(sid)
         if not subj:
             continue
-        ordered = _topological_sort_topics(tlist)
+        ordered = _topological_sort_topics(tlist, mod_order)
         for pos, t in enumerate(ordered):
             sc = _score_topic(t, subj, exams, start_d, target_ratio)
             item = {
@@ -185,14 +186,28 @@ def generate_study_plan_cloud(
             remaining_slot = available - used_today
             if revision_queue and rev_used < rev_budget and remaining_slot <= max(40, rev_budget - rev_used + 15):
                 break
-            candidates = [it for it in learn_queue if it["remaining_min"] > 0]
+            earliest_by_subj: dict[str, dict[str, Any]] = {}
+            for it in learn_queue:
+                if it["remaining_min"] < 25:
+                    continue
+                sid = it["subject"]["id"]
+                if sid not in earliest_by_subj or it["order_pos"] < earliest_by_subj[sid]["order_pos"]:
+                    earliest_by_subj[sid] = it
+            candidates = list(earliest_by_subj.values())
             if not candidates:
                 break
+            used_topic_ids = {s.get("topic_id") for s in day_sessions if s.get("topic_id")}
+            pool = [c for c in candidates if c["topic"]["id"] not in used_topic_ids] or candidates
             item = max(
-                candidates,
-                key=lambda it: it["score"] / (1.0 + 0.55 * subjects_used_today.get(it["subject"]["id"], 0)),
+                pool,
+                key=lambda it: it["score"] / (1.0 + 0.85 * subjects_used_today.get(it["subject"]["id"], 0)),
             )
             dur = min(item["remaining_min"], 60 if remaining_slot >= 60 else remaining_slot)
+            if 0 < item["remaining_min"] - dur < 25:
+                if remaining_slot >= item["remaining_min"] and item["remaining_min"] <= 90:
+                    dur = item["remaining_min"]
+                elif dur >= 45:
+                    dur = item["remaining_min"] - 25
             if dur < 25:
                 break
             t = item["topic"]

@@ -212,9 +212,37 @@ def _tokenize(text: str) -> set[str]:
         "which", "when", "where", "how", "why", "who", "should", "study", "today", "plan",
         "about", "into", "your", "have", "has", "will", "can", "could", "give", "make",
         "tell", "please", "explain", "me", "my", "on", "in", "of", "to", "a", "an", "is",
-        "be", "am", "for", "by", "at", "or", "as", "it", "do", "does", "next", "days",
+        "be", "am", "by", "at", "or", "as", "it", "do", "does", "next", "days",
+        "sem", "semester", "start", "started", "starting", "before", "after", "new",
+        "everything", "everythings", "uploaded", "upload", "subject", "subjects",
+        "module", "modules", "topic", "topics", "syllabus", "basis", "lectures", "lecture",
+        "havent", "haven", "dont", "don", "isnt", "isn", "yet", "soo", "so", "tht", "like",
+        "just", "whose", "been", "all", "any", "some", "also", "more", "most", "really",
+        "help", "need", "want", "know", "first", "begin", "read", "readable", "readale",
     }
     return {w for w in re.findall(r"[a-zA-Z0-9+#]{2,}", (text or "").lower()) if w not in stop}
+
+
+def _is_clean_chunk(text: str) -> bool:
+    """Reject garbled CID-encoded PDF text, control characters, and cover/book-list boilerplate."""
+    if not text or len(text.strip()) < 30:
+        return False
+    # Control chars (other than newline/tab) or common broken font glyph symbols like '¶'
+    bad_chars = sum(1 for ch in text if (ord(ch) < 32 and ch not in "\n\r\t") or ch in "¶\x03")
+    if bad_chars >= 2 or (bad_chars / len(text)) > 0.01:
+        return False
+    low = text.lower()
+    boilerplate = (
+        "teaching and credit scheme",
+        "name/s of author/s",
+        "title of book",
+        "recommended books",
+        "foet dated",
+        "branch - specific core engineering courses",
+    )
+    if any(b in low for b in boilerplate):
+        return False
+    return True
 
 
 def retrieve_relevant_chunks(
@@ -225,7 +253,10 @@ def retrieve_relevant_chunks(
         return []
     scored: list[tuple[float, dict[str, Any]]] = []
     for ch in chunks:
-        c_tokens = _tokenize(ch.get("content", ""))
+        content = ch.get("content", "")
+        if not _is_clean_chunk(content):
+            continue
+        c_tokens = _tokenize(content)
         overlap = len(q_tokens & c_tokens)
         if overlap > 0:
             scored.append((overlap / max(len(q_tokens), 1), ch))
@@ -254,6 +285,60 @@ def _build_offline_mentor_reply(
         if sid and sid in subj_map:
             return subj_map[sid]["name"]
         return "General"
+
+    def _starting_topics_per_subject() -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """Return each subject's earliest foundational (not yet completed) topic sorted by importance."""
+        picks = []
+        ranked_subjs = sorted(
+            subjects,
+            key=lambda s: (-(float(s.get("credits") or 3)), -(int(s.get("difficulty") or 3)), s.get("name", "")),
+        )
+        for s in ranked_subjs:
+            st = [t for t in topics if t["subject_id"] == s["id"] and t["status"] not in ("completed", "confident")]
+            if not st:
+                continue
+            # Prefer Unit 1.1 / Module 1 / earliest order_index & no prerequisite
+            st.sort(key=lambda t: (0 if re.match(r"^(1\.1|1\b)", str(t.get("title") or "").strip()) else 1, 0 if not t.get("prerequisite_topic_id") else 1, int(t.get("order_index") or 0), str(t.get("title") or "")))
+            picks.append((s, st[0]))
+        return picks
+
+    # 0) Feedback about readability / confusion
+    if any(k in ql for k in ("not readable", "isnt readable", "isn't readable", "isnt readale", "unreadable", "garbled", "confusing", "confused", "make sense", "gibberish")):
+        picks = _starting_topics_per_subject()
+        if not picks:
+            return (
+                "Sorry about that — that earlier excerpt came from raw PDF text encoding. "
+                "Add subjects/topics cleanly under **My Subjects** (or add `GEMINI_API_KEY` in Vercel for full AI explanations), and I'll give you clear answers.",
+                [],
+            )
+        lines = [
+            "Sorry about that! My previous reply accidentally pulled raw text straight from an encoded PDF page instead of your structured syllabus.",
+            "\nHere is a **clean, readable starting list** from your actual subjects:",
+        ]
+        for s, t in picks[:5]:
+            lines.append(f"- **{s['name']}** ({s.get('credits', 3)} cr) → start with **{t['title']}** (~{t.get('estimated_minutes', 45)} min)")
+        lines.append("\n*(Tip: Adding `GEMINI_API_KEY` in Vercel Environment Variables upgrades me from offline lookup to full conversational tutoring.)*")
+        return "\n".join(lines), []
+
+    # 0b) "Where should I start before semester starts?" / "Everything is new"
+    if any(k in ql for k in ("before sem", "haven't started", "havent started", "everything is new", "everythings new", "where to start", "what should i start", "head start", "beginner", "start with", "first topic", "all new", "lectures haven")):
+        picks = _starting_topics_per_subject()
+        if not picks:
+            return "Upload or add your syllabus modules under **My Subjects** first, and I'll map out exactly where to start!", []
+        lines = [
+            "Since everything is brand-new, **don't jump into later modules yet** — start with the **highest-credit / hardest subjects** at **Module 1** in this exact order:"
+        ]
+        for idx, (s, t) in enumerate(picks, 1):
+            subs = t.get("subtopics") or []
+            sub_hint = f" *(cover: {', '.join(subs[:3])})*" if subs else ""
+            lines.append(f"{idx}. **{s['name']}** ({s.get('credits', 3)} cr, diff {s.get('difficulty', 3)}/5) → **{t['title']}** (~{t.get('estimated_minutes', 45)} min){sub_hint}")
+            citations.append({"label": f"{s['name']} · {t['title']}", "source": "Verified syllabus"})
+        lines.append(
+            "\n**Recommended first-week strategy:** Spend ~70% of your study time on your top 3–4 core subjects above "
+            "(heavy numericals/coding/derivations) and keep lighter subjects (2 cr) for short 30-min sessions once classes begin. "
+            "Hit **Study Planner → Generate Plan** to turn this into your daily schedule!"
+        )
+        return "\n".join(lines), citations
 
     # 1) "What should I study today?"
     if any(k in ql for k in ("today", "what should i study", "study now")):

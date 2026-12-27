@@ -145,11 +145,21 @@ def _build_objectives(topic: dict[str, Any], task_type: str, subj_name: str) -> 
     return obj, prac, rev
 
 
-def _topological_sort_topics(topics: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Order topics inside a subject honoring prerequisite_topic_id and order_index."""
+def _topological_sort_topics(topics: list[dict[str, Any]], mod_order: dict[str, int] | None = None) -> list[dict[str, Any]]:
+    """Order topics inside a subject honoring module_number, unit number (1.1, 1.2...), order_index, and prerequisites."""
+    import re
     by_id = {t["id"]: t for t in topics}
     visited: set[str] = set()
     ordered: list[dict[str, Any]] = []
+    m_map = mod_order or {}
+
+    def topic_sort_key(x: dict[str, Any]) -> tuple[int, int, int, str]:
+        mod_rank = m_map.get(x.get("module_id") or "", 999)
+        m = re.match(r"^(\d+)\.(\d+)", str(x.get("title") or "").strip())
+        if m:
+            return (int(m.group(1)), int(m.group(2)), int(x.get("order_index") or 0), str(x.get("title") or ""))
+        is_sl = 1 if str(x.get("title") or "").strip().startswith("#") else 0
+        return (mod_rank, 99 + is_sl, int(x.get("order_index") or 0), str(x.get("title") or ""))
 
     def visit(t: dict[str, Any], stack: set[str]) -> None:
         tid = t["id"]
@@ -163,7 +173,7 @@ def _topological_sort_topics(topics: list[dict[str, Any]]) -> list[dict[str, Any
         visited.add(tid)
         ordered.append(t)
 
-    for t in sorted(topics, key=lambda x: (x.get("module_id") or "", int(x.get("order_index") or 0))):
+    for t in sorted(topics, key=topic_sort_key):
         visit(t, set())
     return ordered
 
@@ -278,11 +288,12 @@ def generate_study_plan(
     learn_queue: list[dict[str, Any]] = []
     revision_queue: list[dict[str, Any]] = []
 
+    mod_order = {m["id"]: int(m.get("module_number") or m.get("order_index") or 999) for m in modules}
     for sid, tlist in topics_by_subj.items():
         subj = subj_map.get(sid)
         if not subj:
             continue
-        ordered = _topological_sort_topics(tlist)
+        ordered = _topological_sort_topics(tlist, mod_order)
         for pos, t in enumerate(ordered):
             sc = _score_topic(t, subj, exams, start_d, target_ratio)
             item = {
@@ -397,16 +408,27 @@ def generate_study_plan(
         rev_budget = int((available - used_today) * rev_share)
         rev_used = 0
 
-        # Helper to pick best learning item encouraging subject diversity while staying weighted
+        # Pick each subject's EARLIEST unscheduled prerequisite-ready topic, encouraging diversity!
         def pick_next_learn(max_dur: int) -> dict[str, Any] | None:
             nonlocal learn_ptr
-            candidates = [it for it in learn_queue if it["remaining_min"] > 0]
+            earliest_by_subj: dict[str, dict[str, Any]] = {}
+            for it in learn_queue:
+                if it["remaining_min"] < 25:
+                    continue
+                sid = it["subject"]["id"]
+                if sid not in earliest_by_subj or it["order_pos"] < earliest_by_subj[sid]["order_pos"]:
+                    earliest_by_subj[sid] = it
+            candidates = list(earliest_by_subj.values())
             if not candidates:
                 return None
-            # Prefer subjects with fewer slots today, weighted by urgency score
+            # Avoid repeating the exact same topic twice on the same day when alternatives exist
+            used_topic_ids = {s.get("topic_id") for s in day_sessions if s.get("topic_id")}
+            fresh = [c for c in candidates if c["topic"]["id"] not in used_topic_ids]
+            pool = fresh or candidates
+            # Weight by subject urgency & penalize subjects already heavily scheduled today
             best = max(
-                candidates,
-                key=lambda it: it["score"] / (1.0 + 0.55 * subjects_used_today.get(it["subject"]["id"], 0)),
+                pool,
+                key=lambda it: it["score"] / (1.0 + 0.85 * subjects_used_today.get(it["subject"]["id"], 0)),
             )
             return best
 
@@ -420,6 +442,11 @@ def generate_study_plan(
             if not item:
                 break
             dur = min(item["remaining_min"], 60 if remaining_slot >= 60 else remaining_slot)
+            if 0 < item["remaining_min"] - dur < 25:
+                if remaining_slot >= item["remaining_min"] and item["remaining_min"] <= 90:
+                    dur = item["remaining_min"]
+                elif dur >= 45:
+                    dur = item["remaining_min"] - 25
             if dur < 25:
                 break
             t = item["topic"]
