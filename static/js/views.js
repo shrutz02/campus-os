@@ -26,10 +26,10 @@ export function renderAuthView(mode = "login", notice = null) {
           <span>Campus OS</span>
         </div>
         <div>
-          <h1>Upload your syllabus.<br/>Set your target.<br/>Know what to study every day.</h1>
-          <p>An AI-powered academic command centre built for engineering students — turning messy syllabus PDFs, timetables, deadlines, and exams into a realistic daily study plan.</p>
+          <h1>Your syllabus, ready.<br/>Set your target.<br/>Know what to study every day.</h1>
+          <p>An AI-powered academic command centre built for engineering students — turning your curriculum, timetable, deadlines, and exams into a realistic daily study plan.</p>
           <div class="auth-points">
-            <div class="auth-point">${ICONS.upload} <span>Extract structured modules & topics from PDFs, PPTX, DOCX & notes with page-level warnings.</span></div>
+            <div class="auth-point">${ICONS.subjects} <span>K J Somaiya FY IT Sem 2 subjects, modules & 109 verified topics load automatically on login.</span></div>
             <div class="auth-point">${ICONS.planner} <span>Adaptive daily planner that redistributes missed sessions instead of overloading tomorrow.</span></div>
             <div class="auth-point">${ICONS.analytics} <span>Configurable SGPA/CGPA tracker, exam countdowns & syllabus-grounded AI mentor.</span></div>
           </div>
@@ -97,6 +97,10 @@ export function renderOnboardingView(state) {
     bodyHtml = `
       <h2 style="font-size:21px;letter-spacing:-0.02em;">Set up your academic profile</h2>
       <p class="form-hint mt-1 mb-3">Optional details can be skipped now and completed anytime in Settings.</p>
+      <div class="alert alert-info mb-3" style="font-size:12.5px;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div><strong>K J Somaiya · FY IT · Sem 2?</strong> All 7 subjects, 37 modules &amp; 109 verified topics load automatically!</div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="fill-kjsse-fy-it-sem2">Use FY IT Sem 2 Preset</button>
+      </div>
       <div class="form-grid">
         <div class="field" style="grid-column:1/-1;">
           <label>University / College Name</label>
@@ -163,7 +167,7 @@ export function renderOnboardingView(state) {
   } else {
     bodyHtml = `
       <h2 style="font-size:21px;letter-spacing:-0.02em;">Add your subjects & upcoming exams</h2>
-      <p class="form-hint mt-1 mb-3">Optional — you can also add subjects, upload syllabus PDFs, and configure your weekly college timetable right after onboarding.</p>
+      <p class="form-hint mt-1 mb-3">Optional — K J Somaiya FY IT Sem 2 students get all 7 syllabus subjects and 37 modules automatically when finishing onboarding.</p>
       <div class="form-grid mb-2" style="grid-template-columns:1.4fr 0.7fr 0.9fr auto;align-items:end;">
         <div class="field"><label>Subject Name</label><input id="ob-sub-name" class="input" placeholder="e.g. Engineering Mathematics" /></div>
         <div class="field"><label>Credits</label><input id="ob-sub-credits" type="number" step="0.5" min="0.5" value="3" class="input" /></div>
@@ -207,7 +211,7 @@ export function renderOnboardingView(state) {
 
 export function renderDashboard(state) {
   const a = state.analytics || {};
-  const verdict = a.verdict || { status: "getting_started", label: "Getting Started", message: "Upload your syllabus to activate smart daily planning." };
+  const verdict = a.verdict || { status: "getting_started", label: "Getting Started", message: "Set your profile to K J Somaiya · FY IT · Sem 2 to auto-load all 7 syllabus subjects, or add subjects manually." };
   const todayPlan = (state.sessions || []).filter((s) => s.plan_date === todayISO());
   const todayMin = todayPlan.reduce((sum, s) => sum + Number(s.duration_minutes || 0), 0);
   const doneMin = todayPlan.filter((s) => s.status === "completed").reduce((sum, s) => sum + Number(s.duration_minutes || 0), 0);
@@ -228,7 +232,6 @@ export function renderDashboard(state) {
         </div>
         <div class="row-wrap">
           ${missedCount > 0 ? `<button class="btn btn-danger" data-action="reschedule-missed">${ICONS.refresh} Reschedule ${missedCount} Missed</button>` : ""}
-          <button class="btn" data-action="open-upload">${ICONS.upload} Upload Syllabus</button>
           <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate Daily Plan</button>
         </div>
       </div>
@@ -272,7 +275,7 @@ export function renderDashboard(state) {
           ` : `
             <div class="empty-state">
               <h3>No sessions scheduled for today</h3>
-              <p>Upload a syllabus under My Subjects or click Generate Daily Plan to turn your topics and deadlines into a balanced schedule.</p>
+              <p>Open My Subjects to check your syllabus or click Generate Daily Plan to turn your topics and deadlines into a balanced schedule.</p>
               <div class="row-wrap" style="justify-content:center;">
                 <button class="btn" data-nav="subjects">Go to My Subjects</button>
                 <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate Plan</button>
@@ -333,7 +336,7 @@ export function renderDashboard(state) {
         <div class="card-header">
           <div>
             <div class="card-title">Subject-wise Progress</div>
-            <div class="card-sub">Click any subject to inspect modules, confidence levels & uploaded documents</div>
+            <div class="card-sub">Click any subject to inspect modules, topics &amp; confidence levels</div>
           </div>
           <button class="btn btn-sm" data-action="open-add-subject">${ICONS.plus} Add Subject</button>
         </div>
@@ -357,7 +360,7 @@ export function renderDashboard(state) {
               </div>
             `).join("")}
           </div>
-        ` : `<div class="empty-state"><h3>Add your first subject</h3><p>Create your subjects, upload syllabus PDFs/PPTX/DOCX/notes, and track module-by-module mastery.</p><button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add Subject</button></div>`}
+        ` : `<div class="empty-state"><h3>Add your first subject</h3><p>Set your profile to K J Somaiya · FY IT · Sem 2 to auto-load your full syllabus, or add subjects manually.</p><button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add Subject</button></div>`}
       </div>
     </div>
   `;
@@ -405,10 +408,10 @@ export function renderSubjectsView(state) {
       <div class="row-between">
         <div>
           <h2 style="font-size:20px;letter-spacing:-0.02em;">My Subjects & Syllabus Tracker</h2>
-          <p class="form-hint">Upload syllabus PDFs, PPTX, DOCX, lecture notes, or PYQs — verify extracted topics before generating your study plan.</p>
+          <p class="form-hint">K J Somaiya · FY IT · Sem 2 subjects &amp; modules auto-load from your profile — track module mastery and confidence here.</p>
         </div>
         <div class="row-wrap">
-          <button class="btn" data-action="open-upload">${ICONS.upload} Upload Document</button>
+          <button class="btn" data-action="load-kjsse-preset">${ICONS.subjects} Load FY IT Sem 2 Syllabus</button>
           <button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add Subject</button>
         </div>
       </div>
@@ -445,8 +448,11 @@ export function renderSubjectsView(state) {
       ` : `
         <div class="empty-state">
           <h3>No subjects added yet</h3>
-          <p>Start by adding your current semester engineering subjects, then upload each syllabus PDF to auto-build your structured checklist.</p>
-          <button class="btn btn-primary" data-action="open-add-subject">${ICONS.plus} Add First Subject</button>
+          <p>Load the official K J Somaiya FY IT Sem 2 syllabus (7 subjects · 37 modules · 109 topics) in one click, or add subjects manually.</p>
+          <div class="row-wrap" style="justify-content:center;">
+            <button class="btn btn-primary" data-action="load-kjsse-preset">${ICONS.subjects} Load FY IT Sem 2 Syllabus</button>
+            <button class="btn" data-action="open-add-subject">${ICONS.plus} Add First Subject</button>
+          </div>
         </div>
       `}
     </div>
@@ -454,7 +460,7 @@ export function renderSubjectsView(state) {
 }
 
 function renderSubjectDetail(detail, state) {
-  const { subject, modules = [], documents = [] } = detail;
+  const { subject, modules = [] } = detail;
   const statusOptions = [
     ["not_started", "Not started"],
     ["learning", "Learning"],
@@ -476,32 +482,10 @@ function renderSubjectDetail(detail, state) {
           </div>
         </div>
         <div class="row-wrap">
-          <button class="btn btn-sm" data-action="open-upload" data-subject-id="${esc(subject.id)}">${ICONS.upload} Upload Syllabus / PYQ</button>
           <button class="btn btn-sm btn-primary" data-action="open-add-module" data-subject-id="${esc(subject.id)}">${ICONS.plus} Add Module</button>
           <button class="btn btn-sm btn-danger" data-action="delete-subject" data-id="${esc(subject.id)}">${ICONS.trash}</button>
         </div>
       </div>
-
-      ${documents.length ? `
-        <div class="card">
-          <div class="card-title mb-2">Uploaded Documents (${documents.length})</div>
-          <div class="stack-sm">
-            ${documents.map((d) => `
-              <div class="row-between" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);">
-                <div style="min-width:0;">
-                  <div style="font-weight:600;font-size:13px;">${esc(d.filename)} <span class="badge">${esc(d.doc_type)}</span></div>
-                  <div class="form-hint">Status: ${esc(d.extraction_status)} · ${d.page_count} page(s) · ${esc(d.extraction_method)} ${d.warnings?.length ? `· ⚠ ${d.warnings.length} warning(s)` : ""}</div>
-                  ${d.warnings?.length ? `<div class="alert alert-warning mt-1" style="padding:6px 9px;font-size:11.5px;">${esc(d.warnings[0])}</div>` : ""}
-                </div>
-                <div class="row">
-                  <a class="btn btn-sm" href="/api/documents/${esc(d.id)}/download">${ICONS.download}</a>
-                  <button class="btn btn-sm btn-ghost" data-action="delete-doc" data-id="${esc(d.id)}">${ICONS.trash}</button>
-                </div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-      ` : ""}
 
       <div class="stack">
         ${modules.length ? modules.map((mod) => {
@@ -551,9 +535,8 @@ function renderSubjectDetail(detail, state) {
         }).join("") : `
           <div class="empty-state">
             <h3>No syllabus modules yet for ${esc(subject.name)}</h3>
-            <p>Upload a syllabus PDF, PPTX, DOCX, or TXT file to extract modules automatically, or create modules manually.</p>
+            <p>Add modules and topics manually below to start tracking mastery and generating study sessions.</p>
             <div class="row-wrap" style="justify-content:center;">
-              <button class="btn" data-action="open-upload" data-subject-id="${esc(subject.id)}">${ICONS.upload} Upload Syllabus</button>
               <button class="btn btn-primary" data-action="open-add-module" data-subject-id="${esc(subject.id)}">${ICONS.plus} Add Module</button>
             </div>
           </div>
@@ -623,7 +606,7 @@ export function renderPlannerView(state) {
       }).join("") : `
         <div class="empty-state">
           <h3>Your study plan is empty</h3>
-          <p>Add subjects and verify your uploaded syllabus, then click <strong>Generate Plan</strong> to build a realistic daily schedule tailored to your hours and exams.</p>
+          <p>Add subjects and modules under My Subjects, then click <strong>Generate Plan</strong> to build a realistic daily schedule tailored to your hours and exams.</p>
           <button class="btn btn-primary" data-action="generate-plan">${ICONS.spark} Generate 14-Day Plan</button>
         </div>
       `}
@@ -936,7 +919,7 @@ export function renderMentorView(state) {
       <div class="row-between">
         <div>
           <h2 style="font-size:20px;letter-spacing:-0.02em;">AI Study Assistant</h2>
-          <p class="form-hint">Engine: <strong>${esc(ai.label || "Built-in Offline Grounded Engine")}</strong> · Answers strictly from your uploaded syllabus & notes.</p>
+          <p class="form-hint">Engine: <strong>${esc(ai.label || "Built-in Offline Grounded Engine")}</strong> · Answers strictly from your syllabus, topics, exams &amp; assignments.</p>
         </div>
         <button class="btn btn-sm" data-action="clear-mentor">${ICONS.trash} Clear Chat</button>
       </div>
@@ -1206,6 +1189,11 @@ export function renderSettingsView(state) {
       <div class="grid-2">
         <form id="settings-profile-form" class="card stack">
           <div class="card-title">Student Profile & Study Capacity</div>
+          <div class="alert alert-info" style="font-size:12px;">
+            <div>${state.presetMatch
+              ? `<strong>Preset matched:</strong> ${esc(state.presetMatch.name)} (${state.presetMatch.subject_count} subjects · ${state.presetMatch.module_count} modules · ${state.presetMatch.topic_count} topics).`
+              : `Setting College to <strong>K J Somaiya</strong>, Branch to <strong>IT</strong>, Year to <strong>1</strong> &amp; Semester to <strong>2</strong> auto-loads all 7 syllabus subjects and 37 modules.`}</div>
+          </div>
           <div class="form-grid">
             <div class="field" style="grid-column:1/-1;"><label>College / University</label><input class="input" name="college_name" value="${esc(p.college_name || "")}" /></div>
             <div class="field"><label>Degree</label><input class="input" name="degree" value="${esc(p.degree || "")}" /></div>

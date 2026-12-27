@@ -33,6 +33,7 @@ from ai_provider import (
     ocr_file_with_gemini,
 )
 from attendance import build_attendance_summary, project_attendance
+from curriculum_templates import get_matching_preset_meta, matches_kjsse_fy_it_sem2, seed_preset_sqlite
 from auth import (
     SESSION_COOKIE_NAME,
     clear_session_cookie,
@@ -686,7 +687,8 @@ class CampusHandler(BaseHTTPRequestHandler):
                     self._send_json({"authenticated": False, "user": None}, status=200)
                     return
                 profile = get_profile(conn, user["id"])
-                self._send_json({"authenticated": True, "user": user, "profile": profile, "ai": get_ai_status()})
+                seeded = seed_preset_sqlite(conn, user["id"], profile=profile, only_if_empty=True)
+                self._send_json({"authenticated": True, "user": user, "profile": profile, "preset_match": get_matching_preset_meta(profile), "seeded_preset": seeded, "ai": get_ai_status()})
                 return
 
             user = self._require_user(conn)
@@ -695,7 +697,8 @@ class CampusHandler(BaseHTTPRequestHandler):
             uid = user["id"]
 
             if path == "/api/profile":
-                self._send_json({"profile": get_profile(conn, uid), "ai": get_ai_status(), "grading_presets": GRADING_PRESETS})
+                profile = get_profile(conn, uid)
+                self._send_json({"profile": profile, "preset_match": get_matching_preset_meta(profile), "ai": get_ai_status(), "grading_presets": GRADING_PRESETS})
                 return
 
             if path == "/api/subjects":
@@ -711,57 +714,13 @@ class CampusHandler(BaseHTTPRequestHandler):
                     return
                 modules = _load_modules(conn, uid, sid)
                 topics = _load_topics(conn, uid, sid)
-                docs = [
-                    {**(row_to_dict(d) or {}), "warnings": safe_json_loads(d["warnings_json"], []), "metadata": safe_json_loads(d["metadata_json"], {})}
-                    for d in conn.execute("SELECT id, subject_id, filename, mime_type, doc_type, file_size, extraction_status, extraction_method, page_count, warnings_json, metadata_json, created_at FROM documents WHERE user_id = ? AND subject_id = ? ORDER BY created_at DESC", (uid, sid)).fetchall()
-                ]
                 for mod in modules:
                     mod["topics"] = [t for t in topics if t["module_id"] == mod["id"]]
-                self._send_json({"subject": row_to_dict(s_row), "modules": modules, "documents": docs})
+                self._send_json({"subject": row_to_dict(s_row), "modules": modules, "documents": []})
                 return
 
-            if path == "/api/documents":
-                rows = conn.execute(
-                    "SELECT id, subject_id, filename, mime_type, doc_type, file_size, extraction_status, extraction_method, page_count, warnings_json, metadata_json, created_at FROM documents WHERE user_id = ? ORDER BY created_at DESC",
-                    (uid,),
-                ).fetchall()
-                docs = []
-                for d in rows:
-                    obj = row_to_dict(d) or {}
-                    obj["warnings"] = safe_json_loads(obj.pop("warnings_json", "[]"), [])
-                    obj["metadata"] = safe_json_loads(obj.pop("metadata_json", "{}"), {})
-                    docs.append(obj)
-                self._send_json({"documents": docs})
-                return
-
-            m = re.match(r"^/api/documents/([^/]+)/download$", path)
-            if m:
-                doc = conn.execute("SELECT * FROM documents WHERE id = ? AND user_id = ?", (m.group(1), uid)).fetchone()
-                if not doc:
-                    self._send_json({"error": "Document not found."}, status=404)
-                    return
-                fpath = (db.UPLOADS_DIR / uid / doc["stored_name"]).resolve()
-                try:
-                    fpath.relative_to((db.UPLOADS_DIR / uid).resolve())
-                except ValueError:
-                    self._send_json({"error": "Forbidden"}, status=403)
-                    return
-                if not fpath.exists():
-                    self._send_json({"error": "Stored file missing."}, status=404)
-                    return
-                self._send_bytes(fpath.read_bytes(), doc["mime_type"] or "application/octet-stream", filename=doc["filename"])
-                return
-
-            m = re.match(r"^/api/documents/([^/]+)$", path)
-            if m:
-                doc = conn.execute("SELECT * FROM documents WHERE id = ? AND user_id = ?", (m.group(1), uid)).fetchone()
-                if not doc:
-                    self._send_json({"error": "Document not found."}, status=404)
-                    return
-                obj = row_to_dict(doc) or {}
-                obj["warnings"] = safe_json_loads(obj.pop("warnings_json", "[]"), [])
-                obj["metadata"] = safe_json_loads(obj.pop("metadata_json", "{}"), {})
-                self._send_json({"document": obj})
+            if path == "/api/documents" or re.match(r"^/api/documents/([^/]+)(/download)?$", path):
+                self._send_json({"error": "Syllabus upload has been removed. K J Somaiya FY IT Sem 2 subjects and modules load automatically from your profile."}, status=410)
                 return
 
             if path == "/api/study-plan":
@@ -941,8 +900,9 @@ class CampusHandler(BaseHTTPRequestHandler):
             with db_session() as conn:
                 user, token = login_user(conn, data.get("email", ""), data.get("password", ""))
                 profile = get_profile(conn, user["id"])
+                seeded = seed_preset_sqlite(conn, user["id"], profile=profile, only_if_empty=True)
             self._send_json(
-                {"user": user, "profile": profile, "ai": get_ai_status()},
+                {"user": user, "profile": profile, "preset_match": get_matching_preset_meta(profile), "seeded_preset": seeded, "ai": get_ai_status()},
                 status=200,
                 extra_headers=[("Set-Cookie", make_session_cookie(token))],
             )
@@ -1000,7 +960,14 @@ class CampusHandler(BaseHTTPRequestHandler):
                                 """,
                                 (new_id("exm"), uid, sid, f"{sname} End-Sem Exam", s["exam_date"], now, now),
                             )
-                self._send_json({"profile": get_profile(conn, uid), "subjects": _load_subjects_enriched(conn, uid)})
+                updated_profile = get_profile(conn, uid)
+                seeded = seed_preset_sqlite(conn, uid, profile=updated_profile, only_if_empty=False)
+                self._send_json({"profile": updated_profile, "preset_match": get_matching_preset_meta(updated_profile), "seeded_preset": seeded, "subjects": _load_subjects_enriched(conn, uid)})
+                return
+
+            if path == "/api/subjects/load-preset":
+                seeded = seed_preset_sqlite(conn, uid, profile=None, only_if_empty=False)
+                self._send_json({"ok": True, "seeded_preset": seeded, "subjects": _load_subjects_enriched(conn, uid)})
                 return
 
             if path == "/api/subjects":
@@ -1120,72 +1087,8 @@ class CampusHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True})
                 return
 
-            if path == "/api/documents/upload":
-                self._handle_upload(conn, uid)
-                return
-
-            m = re.match(r"^/api/documents/([^/]+)/apply-syllabus$", path)
-            if m:
-                doc_id = m.group(1)
-                doc = conn.execute("SELECT * FROM documents WHERE id = ? AND user_id = ?", (doc_id, uid)).fetchone()
-                if not doc:
-                    self._send_json({"error": "Document not found."}, status=404)
-                    return
-                data = self._read_json()
-                subject_id = data.get("subject_id") or doc["subject_id"]
-                new_subj_name = str(data.get("new_subject_name") or "").strip()
-                created_subject = None
-                if (not subject_id or subject_id == "__new__") and new_subj_name:
-                    # Auto-create the subject right from the uploaded syllabus!
-                    existing_sub = conn.execute(
-                        "SELECT * FROM subjects WHERE user_id = ? AND LOWER(name) = LOWER(?)",
-                        (uid, new_subj_name),
-                    ).fetchone()
-                    if existing_sub:
-                        subject_id = existing_sub["id"]
-                        created_subject = row_to_dict(existing_sub)
-                    else:
-                        count = conn.execute("SELECT COUNT(*) AS c FROM subjects WHERE user_id = ?", (uid,)).fetchone()["c"]
-                        subject_id = new_id("sub")
-                        now = utc_now_iso()
-                        conn.execute(
-                            "INSERT INTO subjects (id, user_id, name, code, credits, difficulty, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (
-                                subject_id,
-                                uid,
-                                new_subj_name,
-                                str(data.get("new_subject_code") or "").strip().upper(),
-                                max(0.5, float(data.get("new_subject_credits") or 3.0)),
-                                max(1, min(5, int(data.get("new_subject_difficulty") or 3))),
-                                SUBJECT_COLORS[count % len(SUBJECT_COLORS)],
-                                now,
-                                now,
-                            ),
-                        )
-                        created_subject = row_to_dict(conn.execute("SELECT * FROM subjects WHERE id = ?", (subject_id,)).fetchone())
-                if not subject_id or not conn.execute("SELECT id FROM subjects WHERE id = ? AND user_id = ?", (subject_id, uid)).fetchone():
-                    raise ValueError("Please select an existing subject or enter a new subject name to create.")
-                modules_payload = data.get("modules")
-                if not isinstance(modules_payload, list):
-                    raise ValueError("Expected 'modules' array.")
-                summary = _apply_extracted_modules(
-                    conn,
-                    uid,
-                    subject_id,
-                    doc_id,
-                    modules_payload,
-                    mark_verified=True,
-                    replace_existing=bool(data.get("replace_existing", False)),
-                )
-                conn.execute(
-                    "UPDATE documents SET subject_id = ?, extraction_status = 'verified' WHERE id = ? AND user_id = ?",
-                    (subject_id, doc_id, uid),
-                )
-                conn.execute(
-                    "UPDATE document_chunks SET subject_id = ? WHERE document_id = ? AND user_id = ?",
-                    (subject_id, doc_id, uid),
-                )
-                self._send_json({"ok": True, "subject_id": subject_id, "created_subject": created_subject, **summary})
+            if path == "/api/documents/upload" or re.match(r"^/api/documents/([^/]+)/apply-syllabus$", path):
+                self._send_json({"error": "Syllabus upload has been removed. K J Somaiya FY IT Sem 2 subjects and modules load automatically from your profile."}, status=410)
                 return
 
             if path == "/api/study-plan/generate":
@@ -1539,8 +1442,16 @@ class CampusHandler(BaseHTTPRequestHandler):
             data = self._read_json()
 
             if path == "/api/profile":
+                prev_profile = get_profile(conn, uid)
+                was_match = matches_kjsse_fy_it_sem2(prev_profile)
                 self._update_profile(conn, uid, data)
-                self._send_json({"profile": get_profile(conn, uid)})
+                new_profile = get_profile(conn, uid)
+                seeded = {"seeded": False, "subjects": 0, "modules": 0, "topics": 0}
+                if matches_kjsse_fy_it_sem2(new_profile):
+                    existing_cnt = conn.execute("SELECT COUNT(*) AS c FROM subjects WHERE user_id = ?", (uid,)).fetchone()["c"]
+                    if not was_match or existing_cnt == 0:
+                        seeded = seed_preset_sqlite(conn, uid, profile=new_profile, only_if_empty=False)
+                self._send_json({"profile": new_profile, "preset_match": get_matching_preset_meta(new_profile), "seeded_preset": seeded})
                 return
 
             m = re.match(r"^/api/subjects/([^/]+)$", path)
@@ -2077,7 +1988,7 @@ class CampusHandler(BaseHTTPRequestHandler):
         # "Am I academically on track?" readiness verdict
         weekly_rate = round((total_done_week / total_planned_week) * 100) if total_planned_week > 0 else 0
         if not subjects:
-            verdict = {"status": "getting_started", "label": "Getting Started", "message": "Add your subjects and upload a syllabus to activate personalized tracking."}
+            verdict = {"status": "getting_started", "label": "Getting Started", "message": "Set your profile to K J Somaiya · FY IT · Sem 2 to auto-load all 7 syllabus subjects, or add subjects manually."}
         else:
             score = 0
             score += 40 * (syllabus_pct / 100)

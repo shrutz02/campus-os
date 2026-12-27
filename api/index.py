@@ -32,6 +32,7 @@ from ai_provider import (
     ocr_file_with_gemini,
 )
 from attendance import build_attendance_summary, project_attendance
+from curriculum_templates import get_matching_preset_meta, matches_kjsse_fy_it_sem2, seed_preset_cloud
 from db import (
     DEFAULT_GRADING_PRESET,
     DEFAULT_TIMETABLE,
@@ -632,6 +633,7 @@ class handler(BaseHTTPRequestHandler):
                 sb = SupabaseClient(access)
                 try:
                     profile = _ensure_profile(sb, user)
+                    seeded = seed_preset_cloud(sb, user["id"], profile=profile, only_if_empty=True)
                 except SupabaseError as pexc:
                     self._send_json(
                         {"error": f"Sign-in succeeded, but profile loading failed: {pexc}", "code": pexc.code or "profile_error"},
@@ -640,7 +642,7 @@ class handler(BaseHTTPRequestHandler):
                     )
                     return
                 self._send_json(
-                    {"user": user, "profile": profile, "ai": get_ai_status()},
+                    {"user": user, "profile": profile, "preset_match": get_matching_preset_meta(profile), "seeded_preset": seeded, "ai": get_ai_status()},
                     extra_cookies=self._session_cookies(access, refresh),
                 )
                 return
@@ -678,8 +680,9 @@ class handler(BaseHTTPRequestHandler):
                     return
                 user = _format_user(sb_user)
                 profile = _ensure_profile(sb, user)
+                seeded = seed_preset_cloud(sb, user["id"], profile=profile, only_if_empty=True)
                 self._send_json(
-                    {"user": user, "profile": profile, "ai": get_ai_status()},
+                    {"user": user, "profile": profile, "preset_match": get_matching_preset_meta(profile), "seeded_preset": seeded, "ai": get_ai_status()},
                     extra_cookies=self._session_cookies(access, refresh),
                 )
                 return
@@ -697,7 +700,8 @@ class handler(BaseHTTPRequestHandler):
                     self._send_json({"authenticated": False, "user": None}, extra_cookies=refresh_cookies)
                     return
                 profile = _ensure_profile(sb, user)
-                self._send_json({"authenticated": True, "user": user, "profile": profile, "ai": get_ai_status()}, extra_cookies=refresh_cookies)
+                seeded = seed_preset_cloud(sb, user["id"], profile=profile, only_if_empty=True)
+                self._send_json({"authenticated": True, "user": user, "profile": profile, "preset_match": get_matching_preset_meta(profile), "seeded_preset": seeded, "ai": get_ai_status()}, extra_cookies=refresh_cookies)
                 return
 
             if not sb or not user:
@@ -747,7 +751,8 @@ class handler(BaseHTTPRequestHandler):
     # ---------- GET ----------
     def _route_get(self, sb: SupabaseClient, uid: str, user: dict[str, Any], path: str, qs: dict[str, list[str]], rc: list[str]) -> None:
         if path == "/api/profile":
-            self._send_json({"profile": _ensure_profile(sb, user), "ai": get_ai_status(), "grading_presets": GRADING_PRESETS}, extra_cookies=rc)
+            profile = _ensure_profile(sb, user)
+            self._send_json({"profile": profile, "preset_match": get_matching_preset_meta(profile), "ai": get_ai_status(), "grading_presets": GRADING_PRESETS}, extra_cookies=rc)
             return
 
         if path == "/api/subjects":
@@ -763,44 +768,13 @@ class handler(BaseHTTPRequestHandler):
                 return
             modules = sb.select("modules", filters={"subject_id": f"eq.{sid}"}, order="order_index.asc,module_number.asc")
             topics = sb.select("topics", filters={"subject_id": f"eq.{sid}"}, order="order_index.asc,created_at.asc")
-            docs = sb.select(
-                "documents",
-                columns="id,subject_id,filename,mime_type,doc_type,file_size,extraction_status,extraction_method,page_count,warnings,metadata,created_at",
-                filters={"subject_id": f"eq.{sid}"},
-                order="created_at.desc",
-            )
             for mod in modules:
                 mod["topics"] = [t for t in topics if t["module_id"] == mod["id"]]
-            self._send_json({"subject": rows[0], "modules": modules, "documents": docs}, extra_cookies=rc)
+            self._send_json({"subject": rows[0], "modules": modules, "documents": []}, extra_cookies=rc)
             return
 
-        if path == "/api/documents":
-            docs = sb.select(
-                "documents",
-                columns="id,subject_id,filename,mime_type,doc_type,file_size,extraction_status,extraction_method,page_count,warnings,metadata,created_at",
-                order="created_at.desc",
-            )
-            self._send_json({"documents": docs}, extra_cookies=rc)
-            return
-
-        m = re.match(r"^/api/documents/([^/]+)/download$", path)
-        if m:
-            rows = sb.select("documents", filters={"id": f"eq.{m.group(1)}"})
-            if not rows:
-                self._send_json({"error": "Document not found."}, status=404, extra_cookies=rc)
-                return
-            doc = rows[0]
-            raw = sb.storage_download(doc["stored_name"])
-            self._send_bytes(raw, doc.get("mime_type") or "application/octet-stream", filename=doc["filename"])
-            return
-
-        m = re.match(r"^/api/documents/([^/]+)$", path)
-        if m:
-            rows = sb.select("documents", filters={"id": f"eq.{m.group(1)}"})
-            if not rows:
-                self._send_json({"error": "Document not found."}, status=404, extra_cookies=rc)
-                return
-            self._send_json({"document": rows[0]}, extra_cookies=rc)
+        if path == "/api/documents" or re.match(r"^/api/documents/([^/]+)(/download)?$", path):
+            self._send_json({"error": "Syllabus upload has been removed. K J Somaiya FY IT Sem 2 subjects and modules load automatically from your profile."}, status=410, extra_cookies=rc)
             return
 
         if path == "/api/study-plan":
@@ -960,7 +934,15 @@ class handler(BaseHTTPRequestHandler):
                             "updated_at": now,
                         },
                     )
-            self._send_json({"profile": _ensure_profile(sb, user), "subjects": _enrich_subjects(sb)}, extra_cookies=rc)
+            updated_profile = _ensure_profile(sb, user)
+            seeded = seed_preset_cloud(sb, uid, profile=updated_profile, only_if_empty=False)
+            self._send_json({"profile": updated_profile, "preset_match": get_matching_preset_meta(updated_profile), "seeded_preset": seeded, "subjects": _enrich_subjects(sb)}, extra_cookies=rc)
+            return
+
+        if path == "/api/subjects/load-preset":
+            profile = _ensure_profile(sb, user)
+            seeded = seed_preset_cloud(sb, uid, profile=None, only_if_empty=False)
+            self._send_json({"ok": True, "seeded_preset": seeded, "subjects": _enrich_subjects(sb)}, extra_cookies=rc)
             return
 
         if path == "/api/subjects":
@@ -1067,56 +1049,8 @@ class handler(BaseHTTPRequestHandler):
             self._send_json({"ok": True}, extra_cookies=rc)
             return
 
-        if path == "/api/documents/upload":
-            self._handle_upload_cloud(sb, uid, rc)
-            return
-
-        m = re.match(r"^/api/documents/([^/]+)/apply-syllabus$", path)
-        if m:
-            doc_id = m.group(1)
-            docs = sb.select("documents", filters={"id": f"eq.{doc_id}"})
-            if not docs:
-                self._send_json({"error": "Document not found."}, status=404, extra_cookies=rc)
-                return
-            data = self._read_json()
-            sid = data.get("subject_id") or docs[0].get("subject_id")
-            new_subj_name = str(data.get("new_subject_name") or "").strip()
-            created_subject = None
-            if (not sid or sid == "__new__") and new_subj_name:
-                all_subs = sb.select("subjects")
-                found = next((s for s in all_subs if s["name"].lower() == new_subj_name.lower()), None)
-                if found:
-                    sid = found["id"]
-                    created_subject = found
-                else:
-                    sid = new_id("sub")
-                    now = utc_now_iso()
-                    inserted = sb.insert(
-                        "subjects",
-                        {
-                            "id": sid,
-                            "user_id": uid,
-                            "name": new_subj_name,
-                            "code": str(data.get("new_subject_code") or "").strip().upper(),
-                            "credits": max(0.5, float(data.get("new_subject_credits") or 3.0)),
-                            "difficulty": max(1, min(5, int(data.get("new_subject_difficulty") or 3))),
-                            "color": SUBJECT_COLORS[len(all_subs) % len(SUBJECT_COLORS)],
-                            "instructor": "",
-                            "target_grade": "",
-                            "notes": "",
-                            "created_at": now,
-                            "updated_at": now,
-                        },
-                    )
-                    created_subject = inserted[0] if inserted else None
-            if not sid or not sb.select("subjects", columns="id", filters={"id": f"eq.{sid}"}):
-                raise ValueError("Please select an existing subject or enter a new subject name to create.")
-            summary = _apply_extracted_modules_cloud(
-                sb, uid, sid, doc_id, data.get("modules") or [], mark_verified=True, replace_existing=bool(data.get("replace_existing", False))
-            )
-            sb.update("documents", {"subject_id": sid, "extraction_status": "verified"}, {"id": f"eq.{doc_id}"})
-            sb.update("document_chunks", {"subject_id": sid}, {"document_id": f"eq.{doc_id}"})
-            self._send_json({"ok": True, "subject_id": sid, "created_subject": created_subject, **summary}, extra_cookies=rc)
+        if path == "/api/documents/upload" or re.match(r"^/api/documents/([^/]+)/apply-syllabus$", path):
+            self._send_json({"error": "Syllabus upload has been removed. K J Somaiya FY IT Sem 2 subjects and modules load automatically from your profile."}, status=410, extra_cookies=rc)
             return
 
         if path == "/api/study-plan/generate":
@@ -1410,8 +1344,16 @@ class handler(BaseHTTPRequestHandler):
     def _route_put(self, sb: SupabaseClient, uid: str, user: dict[str, Any], path: str, rc: list[str]) -> None:
         data = self._read_json()
         if path == "/api/profile":
+            prev_profile = _ensure_profile(sb, user)
+            was_match = matches_kjsse_fy_it_sem2(prev_profile)
             self._update_profile_cloud(sb, uid, user, data)
-            self._send_json({"profile": _ensure_profile(sb, user)}, extra_cookies=rc)
+            new_profile = _ensure_profile(sb, user)
+            seeded = {"seeded": False, "subjects": 0, "modules": 0, "topics": 0}
+            if matches_kjsse_fy_it_sem2(new_profile):
+                existing = sb.select("subjects", columns="id,name,code")
+                if not was_match or len(existing) == 0:
+                    seeded = seed_preset_cloud(sb, uid, profile=new_profile, existing_subjects=existing, only_if_empty=False)
+            self._send_json({"profile": new_profile, "preset_match": get_matching_preset_meta(new_profile), "seeded_preset": seeded}, extra_cookies=rc)
             return
 
         m = re.match(r"^/api/subjects/([^/]+)$", path)
@@ -1832,7 +1774,7 @@ class handler(BaseHTTPRequestHandler):
         weekly_rate = round((total_done_week / total_planned_week) * 100) if total_planned_week > 0 else 0
 
         if not subjects:
-            verdict = {"status": "getting_started", "label": "Getting Started", "message": "Add your subjects and upload a syllabus to activate personalized cloud tracking."}
+            verdict = {"status": "getting_started", "label": "Getting Started", "message": "Set your profile to K J Somaiya · FY IT · Sem 2 to auto-load all 7 syllabus subjects, or add subjects manually."}
         else:
             score = 40 * (syllabus_pct / 100) + 30 * (weekly_rate / 100 if total_planned_week > 0 else 0.5) + 20 * (1.0 - min(1.0, len(overdue_a) * 0.35)) + 10 * (1.0 - min(1.0, missed_sessions * 0.15))
             readiness = round(min(100, max(0, score)))

@@ -57,7 +57,7 @@ const state = {
   notifications: [],
   unreadNotifs: 0,
   lastPlanBanner: null,
-  uploadDraft: null,
+  presetMatch: null,
   attendance: null,
   simSubjectId: "",
   simAttend: 0,
@@ -124,7 +124,11 @@ async function boot() {
     if (me.authenticated && me.user) {
       state.user = me.user;
       state.profile = me.profile;
+      state.presetMatch = me.preset_match || null;
       state.aiStatus = me.ai || state.aiStatus;
+      if (me.seeded_preset?.seeded) {
+        toast(`Loaded ${me.seeded_preset.subjects} FY IT Sem 2 subjects (${me.seeded_preset.modules} modules, ${me.seeded_preset.topics} topics)!`, "success");
+      }
       if (me.profile?.theme) applyTheme(me.profile.theme);
       state.onboardDraft = {
         college_name: me.profile?.college_name || "",
@@ -265,7 +269,6 @@ function render() {
             <div class="topbar-title">${esc(activeNav.label)}</div>
           </div>
           <div class="topbar-actions">
-            <button type="button" class="btn btn-sm" data-action="open-upload">${ICONS.upload}<span class="hide-sm"> Upload</span></button>
             <button type="button" class="btn btn-icon btn-ghost" data-action="toggle-theme" title="Toggle theme">${state.theme === "dark" ? ICONS.sun : ICONS.moon}</button>
             <button type="button" class="btn btn-icon btn-ghost" data-action="open-notifications" title="Notifications">
               ${ICONS.bell}
@@ -324,146 +327,6 @@ function openAddSubjectModal() {
         </div>
         <div class="modal-foot" style="margin:0 -20px -18px;"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Create Subject</button></div>
       </form>
-    `,
-  });
-}
-
-function openUploadModal(preselectedSubjectId = "") {
-  const subjOpts = state.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === preselectedSubjectId ? "selected" : ""}>${esc(s.name)}</option>`).join("");
-  const ai = state.aiStatus || {};
-  showModal({
-    title: "Upload Academic Material",
-    large: true,
-    body: `
-      <form id="modal-upload-form" class="stack">
-        <div class="alert ${ai.configured ? "alert-success" : "alert-info"}" style="font-size:12px;">
-          <div>
-            ${ai.configured
-              ? `<strong>AI Vision Parser Active (${esc(ai.label)})</strong> — syllabus photos, scanned PDFs, and tables are parsed accurately with exact Hrs/CO and unit structure.`
-              : `<strong>Offline Table Parser Active</strong> — works great on text PDFs/DOCX/PPTX. For <strong>photos/screenshots or scanned PDFs</strong> with exact table reading, add a free <code>GEMINI_API_KEY</code> in Vercel Environment Variables.`}
-          </div>
-        </div>
-        <div class="form-grid">
-          <div class="field">
-            <label>Link to Subject</label>
-            <select class="select" name="subject_id" id="upload-subject-id">
-              <option value="">— Select subject (or choose after extraction) —</option>
-              ${subjOpts}
-            </select>
-          </div>
-          <div class="field">
-            <label>Document Type</label>
-            <select class="select" name="doc_type">
-              <option value="syllabus">Subject Syllabus</option>
-              <option value="notes">Lecture Notes</option>
-              <option value="pyq">Previous Year Question Paper (PYQ)</option>
-              <option value="important_questions">Important Questions</option>
-              <option value="ppt">PPT / Lecture Slides</option>
-              <option value="academic_calendar">Academic Calendar</option>
-              <option value="exam_timetable">Exam Timetable</option>
-            </select>
-          </div>
-        </div>
-        <label class="dropzone" for="upload-file-input">
-          <div style="margin-bottom:6px;">${ICONS.upload}</div>
-          <strong>Click to select PDF, PPTX, DOCX, TXT, MD, or Image</strong>
-          <div class="form-hint mt-1" id="upload-file-label">Max 4 MB on cloud deployment (25 MB local) · Scanned/unreadable pages are always flagged, never silently skipped.</div>
-          <input id="upload-file-input" name="file" type="file" accept=".pdf,.pptx,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" hidden required />
-        </label>
-        <div class="modal-foot" style="margin:0 -20px -18px;">
-          <button type="button" class="btn" data-action="close-modal">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="upload-submit-btn">Upload & Analyze</button>
-        </div>
-      </form>
-    `,
-  });
-}
-
-function openVerifySyllabusModal(doc) {
-  const det = doc.detected_subject || {};
-  const defaultChoice = doc.subject_id || (det.name ? "__new__" : (state.subjects[0]?.id || "__new__"));
-  state.uploadDraft = {
-    doc_id: doc.id,
-    subject_id: defaultChoice,
-    new_subject_name: det.name || "",
-    new_subject_code: det.code || "",
-    new_subject_credits: 3,
-    modules: JSON.parse(JSON.stringify(doc.extracted_modules || [])),
-    warnings: doc.warnings || [],
-    filename: doc.filename,
-    method: doc.extraction_method,
-    status: doc.extraction_status,
-    page_count: doc.page_count,
-    pyq_hits: doc.pyq_hits || [],
-  };
-  renderVerifyModal();
-}
-
-function renderVerifyModal() {
-  const d = state.uploadDraft;
-  if (!d) return;
-  const isNew = d.subject_id === "__new__" || !state.subjects.length;
-  const subjOpts = state.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === d.subject_id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
-  showModal({
-    title: `Verify Extracted Syllabus — ${d.filename}`,
-    large: true,
-    body: `
-      <div class="row-wrap">
-        <span class="badge badge-accent">Status: ${esc(d.status)}</span>
-        <span class="badge">${d.page_count} page(s)</span>
-        <span class="badge">Parser: ${esc(d.method)}</span>
-      </div>
-      ${d.warnings.map((w) => `<div class="alert alert-warning">⚠ ${esc(w)}</div>`).join("")}
-      ${d.pyq_hits?.length ? `<div class="alert alert-success">✓ Matched <strong>${d.pyq_hits.length}</strong> existing syllabus topic(s) with PYQ evidence and boosted their weightage score.</div>` : ""}
-      <div class="field">
-        <label>Save extracted syllabus under Subject:</label>
-        <select class="select" id="verify-subject-id">
-          <option value="__new__" ${isNew ? "selected" : ""}>✨ Auto-Create New Subject${d.new_subject_name ? `: ${esc(d.new_subject_name)}` : ""}</option>
-          ${subjOpts}
-        </select>
-      </div>
-      ${isNew ? `
-        <div class="form-grid" style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-subtle);">
-          <div class="field"><label>New Subject Name *</label><input id="verify-new-sub-name" class="input" value="${esc(d.new_subject_name || "")}" placeholder="e.g. Engineering Mathematics" /></div>
-          <div class="form-grid" style="gap:8px;">
-            <div class="field"><label>Course Code</label><input id="verify-new-sub-code" class="input" value="${esc(d.new_subject_code || "")}" placeholder="MA201" /></div>
-            <div class="field"><label>Credits</label><input id="verify-new-sub-credits" type="number" step="0.5" min="0.5" class="input" value="${esc(d.new_subject_credits || 3)}" /></div>
-          </div>
-        </div>
-      ` : ""}
-      <div class="stack-sm">
-        ${d.modules.length ? d.modules.map((mod, mi) => `
-          <div class="module-box">
-            <div class="module-head">
-              <div class="row" style="flex:1;">
-                <span class="badge">M${esc(mod.module_number || mi + 1)}</span>
-                <input class="input" style="padding:4px 8px;" value="${esc(mod.title)}" data-verify-mod="${mi}" />
-              </div>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="verify-rm-mod" data-mi="${mi}">${ICONS.trash}</button>
-            </div>
-            ${(mod.topics || []).map((t, ti) => `
-              <div class="topic-row" style="gap:8px;padding:8px 12px;">
-                <input class="input" style="flex:1;min-width:180px;padding:5px 8px;" value="${esc(t.title)}" data-verify-topic="${mi}:${ti}" />
-                <select class="select" style="width:125px;padding:5px 6px;font-size:12px;" data-verify-type="${mi}:${ti}">
-                  ${["concept", "derivation", "numerical", "programming", "practical"].map((tp) => `<option value="${tp}" ${t.topic_type === tp ? "selected" : ""}>${tp}</option>`).join("")}
-                </select>
-                <input class="input" type="number" min="15" max="240" style="width:68px;padding:5px 6px;font-size:12px;" value="${esc(t.estimated_minutes || 45)}" data-verify-min="${mi}:${ti}" />
-                <button type="button" class="btn btn-sm btn-ghost" data-action="verify-rm-topic" data-mi="${mi}" data-ti="${ti}">×</button>
-              </div>
-            `).join("")}
-            <div style="padding:6px 12px;border-top:1px solid var(--border);">
-              <button type="button" class="btn btn-sm btn-ghost" data-action="verify-add-topic" data-mi="${mi}">${ICONS.plus} Add topic</button>
-            </div>
-          </div>
-        `).join("") : `<div class="alert alert-info">No modules were automatically parsed from this file. You can add a module manually below before saving, or keep the file attached as notes/reference for the AI Mentor.</div>`}
-      </div>
-      <div class="row-between">
-        <button type="button" class="btn btn-sm" data-action="verify-add-mod">${ICONS.plus} Add Module</button>
-        <div class="row">
-          <button type="button" class="btn" data-action="close-modal">Keep File Only</button>
-          <button type="button" class="btn btn-primary" data-action="verify-commit" ${!d.modules.length ? "disabled" : ""}>Confirm & Save${isNew ? " (Creates Subject)" : " to Syllabus"}</button>
-        </div>
-      </div>
     `,
   });
 }
@@ -799,13 +662,30 @@ document.addEventListener("click", async (e) => {
     // Onboarding
     if (action === "ob-next") { state.onboardStep = Math.min(3, state.onboardStep + 1); render(); return; }
     if (action === "ob-prev") { state.onboardStep = Math.max(1, state.onboardStep - 1); render(); return; }
+    if (action === "fill-kjsse-fy-it-sem2") {
+      state.onboardDraft.college_name = "K J Somaiya School of Engineering";
+      state.onboardDraft.degree = "B.Tech / B.E.";
+      state.onboardDraft.branch = "Information Technology";
+      state.onboardDraft.year = 1;
+      state.onboardDraft.semester = 2;
+      state.onboardDraft.grading_preset = "kjsce_10";
+      state.onboardDraft.target_sgpa = 9.5;
+      toast("FY IT Sem 2 preset selected — subjects will load automatically when you finish!", "success");
+      render();
+      return;
+    }
     if (action === "ob-skip" || action === "ob-finish") {
       const payload = action === "ob-skip" ? {} : state.onboardDraft;
       const res = await api("/api/onboarding/complete", { method: "POST", body: payload });
       state.profile = res.profile;
+      state.presetMatch = res.preset_match || null;
       await loadAllCoreData();
       state.view = "dashboard";
-      toast("Workspace ready! Upload a syllabus to generate your daily plan.", "success");
+      if (res.seeded_preset?.seeded) {
+        toast(`Loaded ${res.seeded_preset.subjects} FY IT Sem 2 subjects (${res.seeded_preset.modules} modules, ${res.seeded_preset.topics} topics)!`, "success");
+      } else {
+        toast("Workspace ready! Click Generate Plan to build your daily schedule.", "success");
+      }
       render();
       return;
     }
@@ -826,7 +706,17 @@ document.addEventListener("click", async (e) => {
 
     // Modals
     if (action === "open-add-subject") { openAddSubjectModal(); return; }
-    if (action === "open-upload") { openUploadModal(target.dataset.subjectId || ""); return; }
+    if (action === "load-kjsse-preset") {
+      const res = await api("/api/subjects/load-preset", { method: "POST", body: {} });
+      await loadAllCoreData();
+      if (res.seeded_preset?.seeded) {
+        toast(`Added ${res.seeded_preset.subjects} subject(s), ${res.seeded_preset.modules} module(s) & ${res.seeded_preset.topics} topic(s)!`, "success");
+      } else {
+        toast("All 7 FY IT Sem 2 syllabus subjects are already loaded.", "info");
+      }
+      render();
+      return;
+    }
     if (action === "open-add-assignment") { openAddAssignmentModal(); return; }
     if (action === "open-add-exam") { openAddExamModal(); return; }
     if (action === "open-add-result") { openAddResultModal(); return; }
@@ -864,45 +754,6 @@ document.addEventListener("click", async (e) => {
     if (action === "open-notifications") { openNotificationsModal(); return; }
     if (action === "close-subject") { state.activeSubjectDetail = null; render(); return; }
 
-    // Syllabus Verification Modal mutations
-    if (action === "verify-rm-mod") { state.uploadDraft.modules.splice(Number(target.dataset.mi), 1); renderVerifyModal(); return; }
-    if (action === "verify-add-mod") {
-      state.uploadDraft.modules.push({ module_number: state.uploadDraft.modules.length + 1, title: `Module ${state.uploadDraft.modules.length + 1}`, topics: [{ title: "New topic", topic_type: "concept", estimated_minutes: 45, subtopics: [] }] });
-      renderVerifyModal(); return;
-    }
-    if (action === "verify-add-topic") {
-      state.uploadDraft.modules[Number(target.dataset.mi)].topics.push({ title: "New topic", topic_type: "concept", estimated_minutes: 45, subtopics: [] });
-      renderVerifyModal(); return;
-    }
-    if (action === "verify-rm-topic") {
-      state.uploadDraft.modules[Number(target.dataset.mi)].topics.splice(Number(target.dataset.ti), 1);
-      renderVerifyModal(); return;
-    }
-    if (action === "verify-commit") {
-      const sid = document.getElementById("verify-subject-id").value;
-      const body = { subject_id: sid, modules: state.uploadDraft.modules };
-      if (sid === "__new__") {
-        const newName = (document.getElementById("verify-new-sub-name")?.value || "").trim();
-        if (!newName) { toast("Please enter a name for the new subject.", "error"); return; }
-        body.new_subject_name = newName;
-        body.new_subject_code = (document.getElementById("verify-new-sub-code")?.value || "").trim();
-        body.new_subject_credits = Number(document.getElementById("verify-new-sub-credits")?.value || 3);
-      }
-      const res = await api(`/api/documents/${state.uploadDraft.doc_id}/apply-syllabus`, {
-        method: "POST",
-        body,
-      });
-      const finalSid = res.subject_id || sid;
-      closeModal();
-      state.uploadDraft = null;
-      await loadAllCoreData();
-      state.activeSubjectDetail = await api(`/api/subjects/${finalSid}`);
-      state.view = "subjects";
-      toast(`${res.created_subject ? `Created "${res.created_subject.name}" + ` : "Saved "}${res.modules_created} module(s) & ${res.topics_created} topic(s)!`, "success");
-      render();
-      return;
-    }
-
     // CRUD Actions
     if (action === "delete-subject") {
       if (!confirm("Delete this subject and all its modules/topics?")) return;
@@ -917,10 +768,6 @@ document.addEventListener("click", async (e) => {
     if (action === "delete-topic") {
       await api(`/api/topics/${target.dataset.id}`, { method: "DELETE" });
       await loadAllCoreData(); render(); return;
-    }
-    if (action === "delete-doc") {
-      await api(`/api/documents/${target.dataset.id}`, { method: "DELETE" });
-      await loadAllCoreData(); render(); toast("Document removed."); return;
     }
     if (action === "topic-conf") {
       await api(`/api/topics/${target.dataset.id}`, { method: "PUT", body: { confidence: Number(target.dataset.val) } });
@@ -1032,7 +879,6 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", async (e) => {
   const t = e.target;
   if (t.id === "sim-subject-select") { state.simSubjectId = t.value; render(); return; }
-  if (t.id === "verify-subject-id" && state.uploadDraft) { state.uploadDraft.subject_id = t.value; renderVerifyModal(); return; }
   if (t.dataset.ob) {
     state.onboardDraft[t.dataset.ob] = t.value;
     if (t.dataset.ob === "grading_preset") {
@@ -1040,11 +886,6 @@ document.addEventListener("change", async (e) => {
       if (preset) state.onboardDraft.target_sgpa = preset.default_target_sgpa;
       render();
     }
-    return;
-  }
-  if (t.id === "upload-file-input" && t.files?.[0]) {
-    const lbl = document.getElementById("upload-file-label");
-    if (lbl) lbl.textContent = `Selected: ${t.files[0].name} (${Math.round(t.files[0].size / 1024)} KB)`;
     return;
   }
   if (t.id === "import-backup-input" && t.files?.[0]) {
@@ -1064,21 +905,6 @@ document.addEventListener("change", async (e) => {
     } catch (err) { toast(err.message, "error"); }
     return;
   }
-  if (t.dataset.verifyMod != null && state.uploadDraft) {
-    state.uploadDraft.modules[Number(t.dataset.verifyMod)].title = t.value;
-  }
-  if (t.dataset.verifyTopic && state.uploadDraft) {
-    const [mi, ti] = t.dataset.verifyTopic.split(":").map(Number);
-    state.uploadDraft.modules[mi].topics[ti].title = t.value;
-  }
-  if (t.dataset.verifyType && state.uploadDraft) {
-    const [mi, ti] = t.dataset.verifyType.split(":").map(Number);
-    state.uploadDraft.modules[mi].topics[ti].topic_type = t.value;
-  }
-  if (t.dataset.verifyMin && state.uploadDraft) {
-    const [mi, ti] = t.dataset.verifyMin.split(":").map(Number);
-    state.uploadDraft.modules[mi].topics[ti].estimated_minutes = Number(t.value || 45);
-  }
 });
 
 document.addEventListener("input", (e) => {
@@ -1093,9 +919,6 @@ document.addEventListener("input", (e) => {
     if (nextEl) { nextEl.focus(); try { nextEl.setSelectionRange(pos, pos); } catch {} }
     return;
   }
-  if (t.id === "verify-new-sub-name" && state.uploadDraft) state.uploadDraft.new_subject_name = t.value;
-  if (t.id === "verify-new-sub-code" && state.uploadDraft) state.uploadDraft.new_subject_code = t.value;
-  if (t.id === "verify-new-sub-credits" && state.uploadDraft) state.uploadDraft.new_subject_credits = Number(t.value || 3);
   if (t.dataset.ob) state.onboardDraft[t.dataset.ob] = t.value;
   if (t.id === "res-marks-pct" && t.value !== "") {
     const pct = Number(t.value);
@@ -1103,11 +926,6 @@ document.addEventListener("input", (e) => {
     const matched = grades.find((g) => pct >= g.min_percent && pct <= (g.max_percent ?? 100) + 0.009);
     const sel = document.getElementById("res-grade-select");
     if (matched && sel) sel.value = matched.grade;
-  }
-  if (t.dataset.verifyMod != null && state.uploadDraft) state.uploadDraft.modules[Number(t.dataset.verifyMod)].title = t.value;
-  if (t.dataset.verifyTopic && state.uploadDraft) {
-    const [mi, ti] = t.dataset.verifyTopic.split(":").map(Number);
-    state.uploadDraft.modules[mi].topics[ti].title = t.value;
   }
 });
 
@@ -1151,6 +969,7 @@ document.addEventListener("submit", async (e) => {
         state.authNotice = null;
         state.user = res.user;
         state.profile = res.profile;
+        state.presetMatch = res.preset_match || null;
         state.aiStatus = res.ai || state.aiStatus;
         state.onboardStep = 1;
         state.onboardDraft = {
@@ -1161,7 +980,11 @@ document.addEventListener("submit", async (e) => {
           initial_subjects: [],
         };
         await loadAllCoreData();
-        toast(mode === "register" ? "Account created!" : "Signed in!", "success");
+        if (res.seeded_preset?.seeded) {
+          toast(`Loaded ${res.seeded_preset.subjects} FY IT Sem 2 subjects (${res.seeded_preset.modules} modules, ${res.seeded_preset.topics} topics)!`, "success");
+        } else {
+          toast(mode === "register" ? "Account created!" : "Signed in!", "success");
+        }
         render();
       } catch (authErr) {
         const msg = authErr.message || "Authentication failed.";
@@ -1191,15 +1014,6 @@ document.addEventListener("submit", async (e) => {
       await api("/api/subjects", { method: "POST", body: obj });
       closeModal(); await loadAllCoreData(); render();
       toast("Subject added!", "success"); return;
-    }
-
-    if (form.id === "modal-upload-form") {
-      const btn = document.getElementById("upload-submit-btn");
-      if (btn) { btn.disabled = true; btn.textContent = "Analyzing document…"; }
-      const res = await api("/api/documents/upload", { method: "POST", body: fd });
-      await loadAllCoreData();
-      openVerifySyllabusModal(res.document);
-      return;
     }
 
     if (form.id === "modal-assignment-form") {
@@ -1264,7 +1078,14 @@ document.addEventListener("submit", async (e) => {
     if (form.id === "settings-profile-form") {
       const res = await api("/api/profile", { method: "PUT", body: obj });
       state.profile = res.profile;
-      await loadAllCoreData(); render(); toast("Profile saved.", "success"); return;
+      state.presetMatch = res.preset_match || null;
+      await loadAllCoreData(); render();
+      if (res.seeded_preset?.seeded) {
+        toast(`Profile saved & auto-loaded ${res.seeded_preset.subjects} FY IT Sem 2 subjects (${res.seeded_preset.modules} modules, ${res.seeded_preset.topics} topics)!`, "success");
+      } else {
+        toast("Profile saved.", "success");
+      }
+      return;
     }
 
     if (form.id === "mentor-form") {
@@ -1276,8 +1097,6 @@ document.addEventListener("submit", async (e) => {
     }
   } catch (err) {
     toast(err.message || "Action failed", "error");
-    const btn = document.getElementById("upload-submit-btn");
-    if (btn) { btn.disabled = false; btn.textContent = "Upload & Analyze"; }
   }
 });
 
