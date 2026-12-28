@@ -5,7 +5,6 @@ import { buildBackupBlob, buildIcsBlob } from "./localStore.js";
 import {
   renderAnalyticsView,
   renderAssignmentsView,
-  renderAttendanceView,
   renderAuthView,
   renderCalendarView,
   renderDashboard,
@@ -21,7 +20,6 @@ const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
   { id: "subjects", label: "My Subjects", icon: "subjects" },
   { id: "planner", label: "Study Planner", icon: "planner" },
-  { id: "attendance", label: "Attendance", icon: "attendance" },
   { id: "assignments", label: "Assignments", icon: "assignments" },
   { id: "exams", label: "Examinations", icon: "exams" },
   { id: "calendar", label: "Calendar", icon: "calendar" },
@@ -59,11 +57,6 @@ const state = {
   unreadNotifs: 0,
   lastPlanBanner: null,
   presetMatch: null,
-  attendance: null,
-  simSubjectId: "",
-  simAttend: 0,
-  simMiss: 0,
-  simDayOffset: 0,
   curriculumPacks: [],
   branches: [],
   setupDraft: {
@@ -122,7 +115,7 @@ async function boot() {
 async function loadAllCoreData() {
   const start = todayISO();
   const end = addDaysISO(start, 29);
-  const [subRes, planRes, asgRes, exmRes, anaRes, resData, msgRes, notifRes, attRes] = await Promise.all([
+  const [subRes, planRes, asgRes, exmRes, anaRes, resData, msgRes, notifRes] = await Promise.all([
     api("/api/subjects"),
     api(`/api/study-plan?start=${start}&end=${end}`),
     api("/api/assignments"),
@@ -131,7 +124,6 @@ async function loadAllCoreData() {
     api("/api/results"),
     api("/api/mentor/messages"),
     api("/api/notifications"),
-    api("/api/attendance"),
   ]);
   state.subjects = subRes.subjects || [];
   state.sessions = planRes.sessions || [];
@@ -144,7 +136,6 @@ async function loadAllCoreData() {
   if (msgRes.ai) state.aiStatus = msgRes.ai;
   state.notifications = notifRes.notifications || [];
   state.unreadNotifs = notifRes.unread_count || 0;
-  state.attendance = attRes;
 
   if (state.activeSubjectDetail?.subject?.id) {
     try {
@@ -184,7 +175,6 @@ function render() {
     case "dashboard": viewHtml = renderDashboard(state); break;
     case "subjects": viewHtml = renderSubjectsView(state); break;
     case "planner": viewHtml = renderPlannerView(state); break;
-    case "attendance": viewHtml = renderAttendanceView(state); break;
     case "assignments": viewHtml = renderAssignmentsView(state); break;
     case "exams": viewHtml = renderExamsView(state); break;
     case "calendar": viewHtml = renderCalendarView(state); break;
@@ -461,86 +451,6 @@ function openAddTopicModal(moduleId) {
   });
 }
 
-function openAttendanceBaselineModal(preSubId = "") {
-  const subs = state.attendance?.subjects || [];
-  const chosen = subs.find((x) => x.subject_id === preSubId) || subs[0];
-  showModal({
-    title: "Edit Attendance Counts / Baseline",
-    body: `
-      <form id="modal-att-baseline-form" class="stack">
-        <div class="form-grid">
-          <div class="field" style="grid-column:1/-1;"><label>Subject</label>
-            <select class="select" name="subject_id" required>
-              ${(state.subjects || []).map((s) => `<option value="${esc(s.id)}" ${s.id === (chosen?.subject_id || preSubId) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field"><label>Component</label>
-            <select class="select" name="session_type">
-              <option value="all">Combined / Overall</option>
-              <option value="lecture">Lecture</option>
-              <option value="tutorial">Tutorial</option>
-              <option value="practical">Practical / Lab</option>
-            </select>
-          </div>
-          <div class="field"><label>Remaining Classes in Sem</label><input class="input" type="number" min="0" name="remaining_classes" value="${esc(chosen?.remaining_classes ?? "")}" placeholder="Optional" /></div>
-          <div class="field"><label>Attended So Far (offset)</label><input class="input" type="number" min="0" name="attended_offset" value="${esc(chosen?.baseline_attended ?? 0)}" /></div>
-          <div class="field"><label>Conducted So Far (offset)</label><input class="input" type="number" min="0" name="conducted_offset" value="${esc(chosen?.baseline_conducted ?? 0)}" /></div>
-          <div class="field"><label>Min % Override (optional)</label><input class="input" type="number" step="0.5" min="1" max="100" name="min_pct_override" placeholder="Default ${esc(state.attendance?.settings?.min_attendance_pct ?? 75)}%" /></div>
-          <div class="field"><label>Preferred % Override (optional)</label><input class="input" type="number" step="0.5" min="1" max="100" name="pref_pct_override" placeholder="Default ${esc(state.attendance?.settings?.preferred_attendance_pct ?? 80)}%" /></div>
-        </div>
-        <div class="form-hint">Offsets combine automatically with individual Present/Absent logs below (Cancelled classes are never counted).</div>
-        <div class="modal-foot" style="margin:0 -20px -18px;"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Save Baseline</button></div>
-      </form>
-    `,
-  });
-}
-
-function openAttendanceLogModal() {
-  showModal({
-    title: "Mark Attendance Record",
-    body: `
-      <form id="modal-att-log-form" class="stack">
-        <div class="form-grid">
-          <div class="field" style="grid-column:1/-1;"><label>Subject *</label>
-            <select class="select" name="subject_id" required>
-              ${(state.subjects || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field"><label>Date</label><input class="input" type="date" name="session_date" value="${todayISO()}" required /></div>
-          <div class="field"><label>Component</label><select class="select" name="session_type"><option value="lecture">Lecture</option><option value="tutorial">Tutorial</option><option value="practical">Practical / Lab</option></select></div>
-          <div class="field"><label>Status</label><select class="select" name="status"><option value="present">Present</option><option value="absent">Absent</option><option value="cancelled">Cancelled / Holiday (excluded)</option></select></div>
-          <div class="field"><label>Start Time (optional)</label><input class="input" type="time" name="start_time" /></div>
-          <div class="field" style="grid-column:1/-1;"><label>Notes</label><input class="input" name="notes" placeholder="e.g. Guest lecture / Holiday / Lab demo" /></div>
-        </div>
-        <div class="modal-foot" style="margin:0 -20px -18px;"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Save Record</button></div>
-      </form>
-    `,
-  });
-}
-
-function openAttendanceSettingsModal() {
-  const s = state.attendance?.settings || {};
-  showModal({
-    title: "Attendance Threshold & Rounding Rules",
-    body: `
-      <form id="modal-att-settings-form" class="stack">
-        <div class="form-grid">
-          <div class="field"><label>Minimum Required Attendance (%)</label><input class="input" type="number" step="0.5" min="1" max="100" name="min_attendance_pct" value="${esc(s.min_attendance_pct ?? 75)}" required /></div>
-          <div class="field"><label>Preferred Target Attendance (%)</label><input class="input" type="number" step="0.5" min="1" max="100" name="preferred_attendance_pct" value="${esc(s.preferred_attendance_pct ?? 80)}" required /></div>
-          <div class="field" style="grid-column:1/-1;"><label>Rounding Rule</label>
-            <select class="select" name="attendance_rounding">
-              <option value="exact" ${s.attendance_rounding === "exact" ? "selected" : ""}>Exact (2 decimals — strictest, no false round-up)</option>
-              <option value="floor_int" ${s.attendance_rounding === "floor_int" ? "selected" : ""}>Floor whole % (conservative)</option>
-              <option value="nearest_int" ${s.attendance_rounding === "nearest_int" ? "selected" : ""}>Nearest whole %</option>
-            </select>
-          </div>
-        </div>
-        <div class="modal-foot" style="margin:0 -20px -18px;"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn btn-primary">Save Rules</button></div>
-      </form>
-    `,
-  });
-}
-
 /* ---------- Event Delegation ---------- */
 document.addEventListener("click", async (e) => {
   const target = e.target.closest("[data-nav],[data-auth-mode],[data-action],[data-open-subject],[data-assignment-filter],[data-mentor-prompt],[data-modal-backdrop]");
@@ -696,48 +606,6 @@ document.addEventListener("click", async (e) => {
     if (action === "open-add-class") { openAddClassModal(); return; }
     if (action === "open-add-module") { openAddModuleModal(target.dataset.subjectId); return; }
     if (action === "open-add-topic") { openAddTopicModal(target.dataset.moduleId); return; }
-    if (action === "open-att-baseline") { openAttendanceBaselineModal(target.dataset.subjectId || ""); return; }
-    if (action === "open-att-log") { openAttendanceLogModal(); return; }
-    if (action === "open-att-settings") { openAttendanceSettingsModal(); return; }
-    if (action === "sim-preset") {
-      state.simAttend = Math.max(0, Number(target.dataset.attend || 0));
-      state.simMiss = Math.max(0, Number(target.dataset.miss || 0));
-      render(); return;
-    }
-    if (action === "sim-step") {
-      const delta = Number(target.dataset.delta || 0);
-      if (target.dataset.field === "attend") state.simAttend = Math.max(0, Math.min(200, Number(state.simAttend || 0) + delta));
-      else state.simMiss = Math.max(0, Math.min(200, Number(state.simMiss || 0) + delta));
-      render(); return;
-    }
-    if (action === "sim-reset") {
-      state.simAttend = 0;
-      state.simMiss = 0;
-      render(); return;
-    }
-    if (action === "att-day-select") {
-      state.simDayOffset = Math.max(0, Math.min(6, Number(target.dataset.offset || 0)));
-      render(); return;
-    }
-    if (action === "quick-att") {
-      await api("/api/attendance/records", {
-        method: "POST",
-        body: {
-          subject_id: target.dataset.subjectId,
-          session_date: todayISO(),
-          start_time: target.dataset.start || "",
-          session_type: "lecture",
-          status: target.dataset.status,
-        },
-      });
-      await loadAllCoreData(); render();
-      toast(`Marked ${target.dataset.status}!`, "success");
-      return;
-    }
-    if (action === "delete-att-rec") {
-      await api(`/api/attendance/records/${target.dataset.id}`, { method: "DELETE" });
-      await loadAllCoreData(); render(); toast("Attendance record removed."); return;
-    }
     if (action === "open-notifications") { openNotificationsModal(); return; }
     if (action === "close-subject") { state.activeSubjectDetail = null; render(); return; }
 
@@ -865,7 +733,6 @@ document.addEventListener("click", async (e) => {
 
 document.addEventListener("change", async (e) => {
   const t = e.target;
-  if (t.id === "sim-subject-select") { state.simSubjectId = t.value; render(); return; }
   if (t.dataset.setup) {
     const val = t.dataset.setup === "year" || t.dataset.setup === "semester" ? Number(t.value) : t.value;
     state.setupDraft[t.dataset.setup] = val;
@@ -906,16 +773,6 @@ document.addEventListener("change", async (e) => {
 
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.id === "sim-attend-input" || t.id === "sim-miss-input") {
-    const id = t.id;
-    const pos = t.selectionStart;
-    if (id === "sim-attend-input") state.simAttend = Number(t.value || 0);
-    else state.simMiss = Number(t.value || 0);
-    render();
-    const nextEl = document.getElementById(id);
-    if (nextEl) { nextEl.focus(); try { nextEl.setSelectionRange(pos, pos); } catch {} }
-    return;
-  }
   if (t.id === "setup-name") { state.setupDraft.full_name = t.value; return; }
   if (t.id === "setup-college") { state.setupDraft.college_name = t.value; return; }
   if (t.dataset.ob) state.onboardDraft[t.dataset.ob] = t.value;
@@ -1012,22 +869,6 @@ document.addEventListener("submit", async (e) => {
     if (form.id === "modal-topic-form") {
       await api(`/api/modules/${form.dataset.moduleId}/topics`, { method: "POST", body: obj });
       closeModal(); await loadAllCoreData(); render(); toast("Topic added.", "success"); return;
-    }
-
-    if (form.id === "modal-att-baseline-form") {
-      await api("/api/attendance/baseline", { method: "POST", body: obj });
-      closeModal(); await loadAllCoreData(); render(); toast("Attendance counts updated!", "success"); return;
-    }
-
-    if (form.id === "modal-att-log-form") {
-      await api("/api/attendance/records", { method: "POST", body: obj });
-      closeModal(); await loadAllCoreData(); render(); toast("Attendance recorded!", "success"); return;
-    }
-
-    if (form.id === "modal-att-settings-form") {
-      const res = await api("/api/profile", { method: "PUT", body: obj });
-      state.profile = res.profile;
-      closeModal(); await loadAllCoreData(); render(); toast("Attendance thresholds updated!", "success"); return;
     }
 
     if (form.id === "settings-profile-form") {
