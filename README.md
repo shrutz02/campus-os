@@ -107,3 +107,11 @@ See [DEPLOY.md](DEPLOY.md) for the complete guide. Summary:
 - Never commit `.env`, API keys, passwords, or `data/`.
 - Cloud API forwards each student's own Supabase JWT (`HttpOnly; Secure; SameSite=Lax` cookies) so Postgres RLS and Storage RLS enforce data isolation inside the database itself — no `service_role` key is required.
 - Target SGPA/CGPA values and attendance calculators support planning only and do **not** guarantee grades or university examination eligibility.
+
+---
+
+## License
+
+Copyright © 2026 Shruti Panherkar. **All Rights Reserved.**
+
+This repository is public for viewing and portfolio showcase only. You may **not** copy, modify, host, redistribute, or use any part of this codebase without prior written permission. See [LICENSE](LICENSE) for full terms.
