@@ -1,5 +1,5 @@
-const CACHE_NAME = "campus-os-static-v9";
-const STATIC_ASSETS = ["/", "/styles.css", "/manifest.json", "/icon.svg", "/js/api.js", "/js/charts.js", "/js/views.js", "/js/app.js"];
+const CACHE_NAME = "campus-os-static-v10";
+const STATIC_ASSETS = ["/", "/styles.css", "/manifest.json", "/icon.svg", "/js/api.js", "/js/localStore.js", "/js/charts.js", "/js/views.js", "/js/app.js", "/data/curriculum/index.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

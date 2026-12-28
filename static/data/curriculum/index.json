@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "kjsse_fy_it_sem2",
+      "college": "K J Somaiya School of Engineering",
+      "branch": "Information Technology",
+      "branch_code": "IT",
+      "year": 1,
+      "semester": 2,
+      "label": "K J Somaiya · FY IT · Sem 2 (R-2025_3.0)",
+      "file": "/data/curriculum/kjsse_fy_it_sem2.json",
+      "subject_count": 7,
+      "module_count": 37,
+      "topic_count": 109,
+      "credits": 20
+    }
+  ]
+}

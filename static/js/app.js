@@ -1,6 +1,7 @@
 // Campus OS — Main SPA controller, state store, modals & event wiring
 
-import { ICONS, addDaysISO, api, esc, todayISO, toast } from "./api.js";
+import { ICONS, addDaysISO, api, downloadBlob, esc, todayISO, toast } from "./api.js";
+import { buildBackupBlob, buildIcsBlob } from "./localStore.js";
 import {
   renderAnalyticsView,
   renderAssignmentsView,
@@ -63,6 +64,16 @@ const state = {
   simAttend: 0,
   simMiss: 0,
   simDayOffset: 0,
+  curriculumPacks: [],
+  branches: [],
+  setupDraft: {
+    full_name: "",
+    college_name: "K J Somaiya School of Engineering",
+    branch_code: "IT",
+    branch: "Information Technology",
+    year: 1,
+    semester: 2,
+  },
 };
 
 function applyTheme(theme) {
@@ -77,74 +88,28 @@ async function boot() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   try {
-    // Handle Supabase email confirmation / password recovery redirects in URL hash or query
-    const hashParams = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
-    const queryParams = new URLSearchParams(window.location.search || "");
-    const hashError = hashParams.get("error_description") || queryParams.get("error_description");
-    const hashAccess = hashParams.get("access_token");
-    const hashRefresh = hashParams.get("refresh_token");
-    const hashType = hashParams.get("type");
-    if (hashError) {
-      state.authNotice = { kind: "error", title: "Email link error", message: hashError };
-      history.replaceState(null, "", window.location.pathname);
-    } else if (hashAccess) {
-      try {
-        const sres = await api("/api/auth/session-from-hash", {
-          method: "POST",
-          body: { access_token: hashAccess, refresh_token: hashRefresh || "" },
-        });
-        state.user = sres.user;
-        state.profile = sres.profile;
-        state.aiStatus = sres.ai || state.aiStatus;
-        history.replaceState(null, "", window.location.pathname);
-        if (hashType === "recovery") {
-          setTimeout(() => {
-            showModal({
-              title: "Set New Password",
-              body: `
-                <form id="modal-new-pw-form" class="stack">
-                  <div class="field"><label>New Password (at least 6 characters)</label><input class="input" type="password" name="password" minlength="6" required autocomplete="new-password" /></div>
-                  <div class="modal-foot" style="margin:0 -20px -18px;"><button type="submit" class="btn btn-primary">Update Password</button></div>
-                </form>
-              `,
-            });
-          }, 150);
-        } else {
-          toast("Email confirmed — welcome to Campus OS!", "success");
-        }
-      } catch (err) {
-        state.authNotice = { kind: "error", title: "Verification link failed", message: err.message, code: err.code };
-        history.replaceState(null, "", window.location.pathname);
-      }
-    }
-
     const cfg = await api("/api/config/status");
     state.aiStatus = cfg.ai;
     state.gradingPresets = cfg.grading_presets || {};
+    state.curriculumPacks = cfg.curriculum_packs || [];
+    state.branches = cfg.branches || [];
     const me = await api("/api/auth/me");
+    if (me.profile) {
+      state.setupDraft = {
+        full_name: me.profile.full_name || "",
+        college_name: me.profile.college_name || "K J Somaiya School of Engineering",
+        branch_code: me.profile.branch_code || "IT",
+        branch: me.profile.branch || "Information Technology",
+        year: Number(me.profile.year || 1),
+        semester: Number(me.profile.semester || 2),
+      };
+    }
     if (me.authenticated && me.user) {
       state.user = me.user;
       state.profile = me.profile;
       state.presetMatch = me.preset_match || null;
       state.aiStatus = me.ai || state.aiStatus;
-      if (me.seeded_preset?.seeded) {
-        toast(`Loaded ${me.seeded_preset.subjects} FY IT Sem 2 subjects (${me.seeded_preset.modules} modules, ${me.seeded_preset.topics} topics)!`, "success");
-      }
       if (me.profile?.theme) applyTheme(me.profile.theme);
-      state.onboardDraft = {
-        college_name: me.profile?.college_name || "",
-        degree: me.profile?.degree || "B.Tech / B.E.",
-        branch: me.profile?.branch || "",
-        year: me.profile?.year || 1,
-        semester: me.profile?.semester || 1,
-        grading_preset: me.profile?.grading_scale?.id || "kjsce_10",
-        target_sgpa: me.profile?.target_sgpa,
-        previous_sgpa: me.profile?.previous_sgpa ?? "",
-        daily_study_hours: me.profile?.daily_study_hours ?? 3.5,
-        weekend_study_hours: me.profile?.weekend_study_hours ?? 5.0,
-        preferred_timing: me.profile?.preferred_timing || "evening",
-        initial_subjects: [],
-      };
       await loadAllCoreData();
     }
   } catch (err) {
@@ -205,7 +170,7 @@ async function loadCalendarData() {
 function render() {
   const root = document.getElementById("app");
   if (!state.user) {
-    root.innerHTML = renderAuthView(state.authMode, state.authNotice);
+    root.innerHTML = renderAuthView(state);
     return;
   }
   if (!state.profile?.onboarding_completed) {
@@ -257,8 +222,8 @@ function render() {
           <div class="user-chip">
             <div class="avatar">${esc(initials)}</div>
             <div class="user-chip-info">
-              <div class="user-chip-name">${esc(state.user.name)}</div>
-              <div class="user-chip-sub">${esc(state.user.email)}</div>
+              <div class="user-chip-name">${esc(state.profile?.full_name || state.user.name || "Student")}</div>
+              <div class="user-chip-sub">${esc(`${state.profile?.branch_code || "IT"} · Sem ${state.profile?.semester || 2} · On device`)}</div>
             </div>
           </div>
         </div>
@@ -626,23 +591,6 @@ document.addEventListener("click", async (e) => {
 
   try {
     if (action === "close-modal") { closeModal(); return; }
-    if (action === "toggle-pw") {
-      const inp = document.getElementById("auth-password");
-      if (inp) {
-        inp.type = inp.type === "password" ? "text" : "password";
-        target.textContent = inp.type === "password" ? "Show" : "Hide";
-      }
-      return;
-    }
-    if (action === "resend-confirmation") {
-      const email = target.dataset.email || (document.getElementById("auth-email")?.value || "").trim();
-      if (!email) { toast("Enter your email first.", "error"); return; }
-      target.disabled = true;
-      const res = await api("/api/auth/resend", { method: "POST", body: { email } });
-      state.authNotice = { kind: "success", title: "Confirmation email sent", message: res.message, email };
-      render();
-      return;
-    }
     if (action === "toggle-sidebar") { state.sidebarOpen = !state.sidebarOpen; render(); return; }
     if (action === "close-sidebar") { state.sidebarOpen = false; render(); return; }
     if (action === "dismiss-banner") { state.lastPlanBanner = null; render(); return; }
@@ -653,9 +601,32 @@ document.addEventListener("click", async (e) => {
       render();
       return;
     }
-    if (action === "logout") {
+    if (action === "switch-branch" || action === "logout") {
       await api("/api/auth/logout", { method: "POST" });
-      state.user = null; state.profile = null; state.activeSubjectDetail = null;
+      state.user = null;
+      state.sidebarOpen = false;
+      render();
+      return;
+    }
+    if (action === "export-backup") {
+      downloadBlob(buildBackupBlob(), `campus-os-backup-${todayISO()}.json`);
+      toast("Backup downloaded!", "success");
+      return;
+    }
+    if (action === "export-ics") {
+      downloadBlob(buildIcsBlob(), "campus-os-calendar.ics");
+      toast("Calendar (.ics) exported!", "success");
+      return;
+    }
+    if (action === "reset-device") {
+      if (!confirm("Erase ALL Campus OS data saved on this device? Export a JSON backup first if you want to keep a copy.")) return;
+      await api("/api/device/reset", { method: "POST" });
+      state.user = null;
+      state.profile = null;
+      state.subjects = [];
+      state.activeSubjectDetail = null;
+      state.sidebarOpen = false;
+      toast("Device data cleared.");
       render();
       return;
     }
@@ -895,6 +866,16 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", async (e) => {
   const t = e.target;
   if (t.id === "sim-subject-select") { state.simSubjectId = t.value; render(); return; }
+  if (t.dataset.setup) {
+    const val = t.dataset.setup === "year" || t.dataset.setup === "semester" ? Number(t.value) : t.value;
+    state.setupDraft[t.dataset.setup] = val;
+    if (t.dataset.setup === "branch_code") {
+      const b = (state.branches || []).find((x) => x.code === t.value);
+      state.setupDraft.branch = b ? b.label.replace(/\s*\([^)]+\)\s*$/, "") : t.value;
+    }
+    render();
+    return;
+  }
   if (t.dataset.ob) {
     state.onboardDraft[t.dataset.ob] = t.value;
     if (t.dataset.ob === "grading_preset") {
@@ -935,6 +916,8 @@ document.addEventListener("input", (e) => {
     if (nextEl) { nextEl.focus(); try { nextEl.setSelectionRange(pos, pos); } catch {} }
     return;
   }
+  if (t.id === "setup-name") { state.setupDraft.full_name = t.value; return; }
+  if (t.id === "setup-college") { state.setupDraft.college_name = t.value; return; }
   if (t.dataset.ob) state.onboardDraft[t.dataset.ob] = t.value;
   if (t.id === "res-marks-pct" && t.value !== "") {
     const pct = Number(t.value);
@@ -953,77 +936,33 @@ document.addEventListener("submit", async (e) => {
   const obj = Object.fromEntries(fd.entries());
 
   try {
-    if (form.id === "auth-form") {
-      const mode = form.dataset.mode;
-      const submitBtn = document.getElementById("auth-submit-btn");
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = mode === "register" ? "Creating account…" : mode === "reset" ? "Sending reset link…" : "Signing in…";
+    if (form.id === "setup-form") {
+      const b = (state.branches || []).find((x) => x.code === obj.branch_code);
+      const res = await api("/api/device/setup", {
+        method: "POST",
+        body: {
+          full_name: obj.full_name || "",
+          college_name: obj.college_name || "K J Somaiya School of Engineering",
+          branch_code: obj.branch_code || "IT",
+          branch: b ? b.label.replace(/\s*\([^)]+\)\s*$/, "") : (obj.branch_code || "IT"),
+          year: Number(obj.year || 1),
+          semester: Number(obj.semester || 2),
+          grading_preset: "kjsce_10",
+          load_pack: true,
+        },
+      });
+      state.user = res.user;
+      state.profile = res.profile;
+      state.presetMatch = res.preset_match || null;
+      await loadAllCoreData();
+      state.view = "dashboard";
+      if (res.seeded_preset?.seeded) {
+        toast(`Ready! Loaded ${res.seeded_preset.subjects} subjects (${res.seeded_preset.modules} modules, ${res.seeded_preset.topics} topics).`, "success");
+      } else {
+        toast("Workspace ready on this device!", "success");
       }
-      try {
-        if (mode === "reset") {
-          const res = await api("/api/auth/reset-password", { method: "POST", body: { email: obj.email } });
-          state.authNotice = { kind: "success", title: "Reset link sent", message: res.message, email: obj.email };
-          state.authMode = "login";
-          render();
-          return;
-        }
-        const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
-        const res = await api(endpoint, { method: "POST", body: obj });
-        if (res.email_confirmation_required) {
-          state.authNotice = {
-            kind: "success",
-            title: "Confirm your email to continue",
-            message: res.message || "Check your email inbox (and Spam/Junk) to confirm your account, then sign in.",
-            email: obj.email,
-            showResend: true,
-          };
-          state.authMode = "login";
-          render();
-          return;
-        }
-        state.authNotice = null;
-        state.user = res.user;
-        state.profile = res.profile;
-        state.presetMatch = res.preset_match || null;
-        state.aiStatus = res.ai || state.aiStatus;
-        state.onboardStep = 1;
-        state.onboardDraft = {
-          college_name: "", degree: "B.Tech / B.E.", branch: "", year: 1, semester: 1,
-          grading_preset: res.profile?.grading_scale?.id || "kjsce_10",
-          target_sgpa: res.profile?.target_sgpa,
-          daily_study_hours: 3.5, weekend_study_hours: 5.0, preferred_timing: "evening",
-          initial_subjects: [],
-        };
-        await loadAllCoreData();
-        if (res.seeded_preset?.seeded) {
-          toast(`Loaded ${res.seeded_preset.subjects} FY IT Sem 2 subjects (${res.seeded_preset.modules} modules, ${res.seeded_preset.topics} topics)!`, "success");
-        } else {
-          toast(mode === "register" ? "Account created!" : "Signed in!", "success");
-        }
-        render();
-      } catch (authErr) {
-        const msg = authErr.message || "Authentication failed.";
-        const low = msg.toLowerCase();
-        const isUnconfirmed = low.includes("not confirmed");
-        state.authNotice = {
-          kind: "error",
-          title: mode === "register" ? "Sign-up failed" : mode === "reset" ? "Password reset failed" : "Sign-in failed",
-          message: isUnconfirmed
-            ? `${msg} Click below to resend the verification email (also check your Spam/Junk folder).`
-            : msg,
-          code: authErr.code || (authErr.status ? `HTTP ${authErr.status}` : null),
-          email: obj.email || "",
-          showResend: isUnconfirmed,
-        };
-        render();
-      }
+      render();
       return;
-    }
-
-    if (form.id === "modal-new-pw-form") {
-      const res = await api("/api/auth/update-password", { method: "POST", body: obj });
-      closeModal(); toast(res.message || "Password updated!", "success"); return;
     }
 
     if (form.id === "modal-subject-form") {

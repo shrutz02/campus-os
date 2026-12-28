@@ -5,19 +5,30 @@ import { gpaTrendChart, progressRing, weeklyBarChart } from "./charts.js";
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-export function renderAuthView(mode = "login", notice = null) {
-  const isReset = mode === "reset";
-  const isReg = mode === "register";
-  const noticeHtml = notice
-    ? `<div class="alert alert-${notice.kind === "error" ? "danger" : notice.kind === "success" ? "success" : "info"} mb-2" style="font-size:12.5px;">
-        <div style="flex:1;">
-          <strong>${esc(notice.title || (notice.kind === "error" ? "Authentication Error" : "Update"))}</strong>
-          <div style="margin-top:2px;">${esc(notice.message)}</div>
-          ${notice.code ? `<div class="form-hint" style="margin-top:3px;">Code: <code>${esc(notice.code)}</code></div>` : ""}
-          ${notice.showResend && notice.email ? `<button type="button" class="btn btn-sm mt-2" data-action="resend-confirmation" data-email="${esc(notice.email)}">Resend confirmation email</button>` : ""}
-        </div>
-      </div>`
-    : "";
+import { findMatchingPack } from "./localStore.js";
+
+export function renderAuthView(stateOrMode = "login") {
+  const state = typeof stateOrMode === "object" ? stateOrMode : { setupDraft: {}, curriculumPacks: [], branches: [] };
+  const draft = state.setupDraft || {
+    full_name: "",
+    college_name: "K J Somaiya School of Engineering",
+    branch_code: "IT",
+    branch: "Information Technology",
+    year: 1,
+    semester: 2,
+  };
+  const packs = state.curriculumPacks || [];
+  const branches = state.branches || [
+    { code: "IT", label: "Information Technology (IT)" },
+    { code: "COMP", label: "Computer Engineering (COMP)" },
+    { code: "EXTC", label: "Electronics & Telecom (EXTC)" },
+    { code: "MECH", label: "Mechanical Engineering (MECH)" },
+    { code: "AI-DS", label: "AI & Data Science (AI-DS)" },
+    { code: "OTHER", label: "Other Branch" },
+  ];
+  const matched = findMatchingPack(draft, packs);
+  const yearLabels = { 1: "FY (Year 1)", 2: "SY (Year 2)", 3: "TY (Year 3)", 4: "LY (Year 4)" };
+
   return `
     <div class="auth-shell">
       <div class="auth-hero">
@@ -26,15 +37,15 @@ export function renderAuthView(mode = "login", notice = null) {
           <span>Campus OS</span>
         </div>
         <div>
-          <h1>Your syllabus, ready.<br/>Set your target.<br/>Know what to study every day.</h1>
-          <p>An AI-powered academic command centre built for engineering students — turning your curriculum, timetable, deadlines, and exams into a realistic daily study plan.</p>
+          <h1>Pick your branch &amp; sem.<br/>Your syllabus, ready.<br/>Plan every single day.</h1>
+          <p>No sign-up, no email, no password. Everything saves right on your phone or browser and works offline as an app.</p>
           <div class="auth-points">
-            <div class="auth-point">${ICONS.subjects} <span>K J Somaiya FY IT Sem 2 subjects, modules & 109 verified topics load automatically on login.</span></div>
-            <div class="auth-point">${ICONS.planner} <span>Adaptive daily planner that redistributes missed sessions instead of overloading tomorrow.</span></div>
-            <div class="auth-point">${ICONS.analytics} <span>Configurable SGPA/CGPA tracker, exam countdowns & syllabus-grounded AI mentor.</span></div>
+            <div class="auth-point">${ICONS.subjects} <span>Semester-wise syllabus packs load instantly for your branch — more branches added over time.</span></div>
+            <div class="auth-point">${ICONS.attendance} <span>Day-by-day Smart Skip Advisor powered by your live attendance &amp; weekly timetable.</span></div>
+            <div class="auth-point">${ICONS.planner} <span>Adaptive study planner, KJSCE 10-point SGPA/CGPA tracker &amp; grounded study assistant.</span></div>
           </div>
         </div>
-        <div class="auth-hero-foot">Cloud-synced via Supabase Auth, Postgres Row Level Security & private Storage — nothing lives on your PC.</div>
+        <div class="auth-hero-foot">100% private — stored locally on this device. Export a backup anytime in Settings to move between phone and laptop.</div>
       </div>
       <div class="auth-panel" style="position:relative;">
         <div style="position:absolute;top:18px;right:20px;">
@@ -44,39 +55,44 @@ export function renderAuthView(mode = "login", notice = null) {
           </div>
         </div>
         <div class="auth-card">
-          <h2>${isReset ? "Reset your password" : isReg ? "Create your account" : "Welcome back"}</h2>
-          <p class="muted">${isReset ? "We'll email you a link to set a new password." : isReg ? "Start organizing your semester in under 2 minutes." : "Sign in to open your academic workspace."}</p>
-          ${!isReset ? `
-          <div class="auth-tabs">
-            <button type="button" class="auth-tab ${mode === "login" ? "active" : ""}" data-auth-mode="login">Sign In</button>
-            <button type="button" class="auth-tab ${isReg ? "active" : ""}" data-auth-mode="register">Create Account</button>
-          </div>` : ""}
-          ${noticeHtml}
-          <form id="auth-form" class="stack" data-mode="${mode}">
-            ${isReg ? `
-              <div class="field">
-                <label for="auth-name">Full Name</label>
-                <input id="auth-name" name="name" class="input" required placeholder="e.g. Aarav Patel" autocomplete="name" />
-              </div>` : ""}
+          <h2>Start your workspace</h2>
+          <p class="muted">No email or login needed — saved right on this device.</p>
+          <form id="setup-form" class="stack mt-2">
             <div class="field">
-              <label for="auth-email">Email</label>
-              <input id="auth-email" name="email" type="email" class="input" required placeholder="you@gmail.com" autocomplete="email" value="${esc(notice?.email || "")}" />
+              <label for="setup-name">Your Name <span class="form-hint">(optional)</span></label>
+              <input id="setup-name" name="full_name" class="input" placeholder="e.g. Aarav" value="${esc(draft.full_name || "")}" />
             </div>
-            ${!isReset ? `
             <div class="field">
-              <div class="row-between">
-                <label for="auth-password">Password</label>
-                ${mode === "login" ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:0 4px;font-size:11.5px;color:var(--accent);" data-auth-mode="reset">Forgot password?</button>` : ""}
+              <label for="setup-college">College</label>
+              <input id="setup-college" name="college_name" class="input" value="${esc(draft.college_name || "K J Somaiya School of Engineering")}" />
+            </div>
+            <div class="field">
+              <label for="setup-branch">Branch</label>
+              <select id="setup-branch" name="branch_code" class="select" data-setup="branch_code">
+                ${branches.map((b) => `<option value="${esc(b.code)}" ${draft.branch_code === b.code ? "selected" : ""}>${esc(b.label)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="setup-year">Year</label>
+                <select id="setup-year" name="year" class="select" data-setup="year">
+                  ${[1, 2, 3, 4].map((y) => `<option value="${y}" ${Number(draft.year || 1) === y ? "selected" : ""}>${yearLabels[y]}</option>`).join("")}
+                </select>
               </div>
-              <div style="position:relative;">
-                <input id="auth-password" name="password" type="password" class="input" style="padding-right:58px;" required minlength="6" placeholder="At least 6 characters" autocomplete="${mode === "login" ? "current-password" : "new-password"}" />
-                <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-pw" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:3px 7px;font-size:11px;">Show</button>
+              <div class="field">
+                <label for="setup-sem">Semester</label>
+                <select id="setup-sem" name="semester" class="select" data-setup="semester">
+                  ${[1, 2, 3, 4, 5, 6, 7, 8].map((s) => `<option value="${s}" ${Number(draft.semester || 2) === s ? "selected" : ""}>Semester ${s}</option>`).join("")}
+                </select>
               </div>
-            </div>` : ""}
-            <button type="submit" id="auth-submit-btn" class="btn btn-primary" style="width:100%;padding:10px;margin-top:4px;">
-              ${isReset ? "Send Reset Link" : isReg ? "Create Account & Continue" : "Sign In to Campus OS"}
+            </div>
+            ${matched
+              ? `<div class="alert alert-success" style="font-size:12.5px;"><div><strong>✓ Syllabus ready!</strong><br/>${esc(matched.label)} — <strong>${matched.subject_count} subjects · ${matched.module_count} modules · ${matched.topic_count} topics</strong> (${matched.credits} credits) will load automatically.</div></div>`
+              : `<div class="alert alert-info" style="font-size:12.5px;"><div>No preset added for this branch &amp; semester yet. You can still start now and add subjects manually (or switch anytime in Settings).</div></div>`}
+            <button type="submit" id="setup-submit-btn" class="btn btn-primary" style="width:100%;padding:11px;margin-top:4px;">
+              Open My Planner →
             </button>
-            ${isReset ? `<button type="button" class="btn btn-ghost btn-sm" data-auth-mode="login">← Back to Sign In</button>` : ""}
+            ${packs.length ? `<div class="form-hint" style="text-align:center;">Available packs right now: ${packs.map((p) => `<strong>${esc(p.branch_code)} Sem ${p.semester}</strong>`).join(" · ")}</div>` : ""}
           </form>
         </div>
       </div>
@@ -758,7 +774,7 @@ export function renderCalendarView(state) {
           <button class="btn btn-sm" data-action="cal-prev">← Prev</button>
           <button class="btn btn-sm" data-action="cal-today">Today</button>
           <button class="btn btn-sm" data-action="cal-next">Next →</button>
-          <a class="btn btn-primary btn-sm" href="/api/calendar/export.ics">${ICONS.download} Export .ics</a>
+          <button type="button" class="btn btn-primary btn-sm" data-action="export-ics">${ICONS.download} Export .ics</button>
         </div>
       </div>
       <div class="card">
@@ -1517,27 +1533,28 @@ export function renderSettingsView(state) {
           </div>
 
           <div class="card stack-sm">
-            <div class="card-title">AI Integration Status</div>
-            <div class="alert ${ai.configured ? "alert-success" : "alert-info"}">
+            <div class="card-title">Device Storage &amp; Offline Mode</div>
+            <div class="alert alert-success">
               <div>
-                <strong>${esc(ai.label || "Built-in Offline Grounded Engine")}</strong>
+                <strong>100% Private — Stored on This Device</strong>
                 <div class="form-hint" style="margin-top:3px;">
-                  ${ai.configured ? `Model: ${esc(ai.model)} · Keys stay securely on the server.` : "To upgrade extraction/OCR & tutoring to live LLMs, add GEMINI_API_KEY or OPENAI_API_KEY in Vercel Environment Variables (or local .env)."}
+                  No email or password needed. Your syllabus, attendance, timetable, grades &amp; study plan save automatically in this browser/phone and work offline.
                 </div>
               </div>
             </div>
           </div>
 
           <div class="card stack-sm">
-            <div class="card-title">Backup, Export & Account</div>
+            <div class="card-title">Backup, Export &amp; Branch Switch</div>
             <div class="row-wrap">
-              <a class="btn btn-sm" href="/api/export/backup.json">${ICONS.download} Export JSON Backup</a>
-              <a class="btn btn-sm" href="/api/calendar/export.ics">${ICONS.download} Export Calendar (.ics)</a>
+              <button type="button" class="btn btn-sm" data-action="export-backup">${ICONS.download} Export JSON Backup</button>
+              <button type="button" class="btn btn-sm" data-action="export-ics">${ICONS.download} Export Calendar (.ics)</button>
               <label class="btn btn-sm" style="cursor:pointer;">${ICONS.upload} Import Backup<input id="import-backup-input" type="file" accept=".json" hidden /></label>
             </div>
             <div class="row-wrap mt-2">
               <button type="button" class="btn btn-sm" data-action="toggle-theme">${state.theme === "dark" ? ICONS.sun + " Light Mode" : ICONS.moon + " Dark Mode"}</button>
-              <button type="button" class="btn btn-sm btn-danger" data-action="logout">Sign Out</button>
+              <button type="button" class="btn btn-sm" data-action="switch-branch">Switch Branch / Sem</button>
+              <button type="button" class="btn btn-sm btn-danger" data-action="reset-device">Erase Device Data</button>
             </div>
           </div>
         </div>

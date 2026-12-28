@@ -1,0 +1,2398 @@
+{
+  "id": "kjsse_fy_it_sem2",
+  "name": "K J Somaiya · FY IT · Sem 2 (R-2025_3.0)",
+  "subjects": [
+    {
+      "key": "sub_6b91ee456ec54f3c8ebe04cb8fbd334c",
+      "code": "316U06C201",
+      "name": "Applied Maths - 2",
+      "color": "#0891b2",
+      "notes": "",
+      "credits": 4,
+      "modules": [
+        {
+          "key": "mod_974d4748383c46f9bd10036ee353ec5c",
+          "title": "Eigenvalues and Eigenvectors",
+          "topics": [
+            {
+              "key": "top_87b16a31cf684ed9beb9adb86e056c47",
+              "notes": "",
+              "title": "Cayley - Hamilton Theorem",
+              "verified": true,
+              "subtopics": [
+                "characteristic eqn",
+                "examples and applications"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_872756b0c54246b291b2f7a82a66faa2",
+              "notes": "",
+              "title": "Eigenvalue and Eigenvector",
+              "verified": true,
+              "subtopics": [
+                "properties"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_84bf3eb8ec7a4a1cbc98336707cc1639",
+              "notes": "",
+              "title": "Similarity of Matrices",
+              "verified": true,
+              "subtopics": [
+                "diagonalization of a matrix"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_31dd6e3fc958479abbdeb3f5e342c6db",
+              "notes": "",
+              "title": "Functions of square matrix",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_592bf76db84c470290a712385dbf8349",
+              "notes": "",
+              "title": "Applications",
+              "verified": true,
+              "subtopics": [
+                "principal component analysis and singular value decomposition"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 4,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            }
+          ],
+          "description": "",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_a58313f7c16045e9be252fc21ecfe8bf",
+          "title": "Succesive Differentiation, Expansion of Functions",
+          "topics": [
+            {
+              "key": "top_4ac08bee3c66414093c6e815fc4d46c2",
+              "notes": "",
+              "title": "Succesive Differentiation",
+              "verified": true,
+              "subtopics": [
+                "nth deri of standard function",
+                "Leibnitz's Theorem"
+              ],
+              "difficulty": 3,
+              "topic_type": "derivation",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_1281710e97604047b390e762c077c55d",
+              "notes": "",
+              "title": "Expansion of Functions",
+              "verified": true,
+              "subtopics": [
+                "Taylor's Theorem",
+                "Taylor's Series and Maclaurin's Series"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            }
+          ],
+          "description": "",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_746eaff5f29a400581f6f489069b49ef",
+          "title": "Integration : Review and Some New Techniques",
+          "topics": [
+            {
+              "key": "top_1967fd131bcd48d1bebb8f75f5202cdd",
+              "notes": "",
+              "title": "Beta and Gamma Function with properties",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_95d983580b7c472aa88f8ec3b10c6411",
+              "notes": "",
+              "title": "Differentiation",
+              "verified": true,
+              "subtopics": [
+                "Under integral sign with constant limits of integration"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            }
+          ],
+          "description": "",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_0689a9ad929545fca5a9afb2c96064d9",
+          "title": "Rectification",
+          "topics": [
+            {
+              "key": "top_fed1c6ee69b64743bf2ee9072e5b59d6",
+              "notes": "",
+              "title": "Plane Curves in Cartesian Form",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_c6e8cbffb73044c1851dfd6ed313c3eb",
+              "notes": "",
+              "title": "Parametric and Polar Forms",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            }
+          ],
+          "description": "",
+          "order_index": 3,
+          "module_number": 4
+        },
+        {
+          "key": "mod_8142793a569542c4a10faac5ccd69847",
+          "title": "Multiple Integration and Their Applications",
+          "topics": [
+            {
+              "key": "top_7fa4fce5f57244a299622af3aae7c82f",
+              "notes": "",
+              "title": "Double Integration",
+              "verified": true,
+              "subtopics": [
+                "Intro",
+                "Evaluation with given limits and over the given region"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_58cab627bfcc4de78a0ad6ee8fc601d8",
+              "notes": "",
+              "title": "Change of order of integration",
+              "verified": true,
+              "subtopics": [
+                "change to polar form"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_9991925a335c478b9f8bd9dbedc5dc08",
+              "notes": "",
+              "title": "Triple Integration",
+              "verified": true,
+              "subtopics": [
+                "Intro",
+                "evaluation with given limits"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_4beed4f2206c4a08a3da9842972ce257",
+              "notes": "",
+              "title": "Triple Integration",
+              "verified": true,
+              "subtopics": [
+                "Cartesian",
+                "cylindrical and spherical coordinates"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_2ff28cd3af2e448aa51dfdf592f3fa9a",
+              "notes": "",
+              "title": "Applications of Double Integral and Triple Integral",
+              "verified": true,
+              "subtopics": [
+                "Area and Volume"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 4,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "",
+          "order_index": 4,
+          "module_number": 5
+        }
+      ],
+      "difficulty": 4,
+      "instructor": "",
+      "target_grade": "A"
+    },
+    {
+      "key": "sub_5f964da799364cbca80deefc515e1db5",
+      "code": "316U06E211",
+      "name": "Applied Science for CAP",
+      "color": "#0891b2",
+      "notes": "",
+      "credits": 3,
+      "modules": [
+        {
+          "key": "mod_2311b41340694ea49632f66467bc1fba",
+          "title": "Electronic and Optoelectronic Devices",
+          "topics": [
+            {
+              "key": "top_c0eb9a8e5cd8444280a4886810c222d3",
+              "notes": "",
+              "title": "Diodes n Transistors",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_4d0405c00f9e4d28a0d7dcef749c5780",
+              "notes": "",
+              "title": "LED's",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 90
+            }
+          ],
+          "description": "",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_17850c45bc96497080fb040cc238e2d9",
+          "title": "Application of Quantum Mechanics",
+          "topics": [
+            {
+              "key": "top_523aa6881a704dd0ba66e77954703b33",
+              "notes": "",
+              "title": "Quantum Effects",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_73445d0b0a6b4f07b5fcfad4b43949e3",
+              "notes": "",
+              "title": "Quantum Computing Concepts",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_9e0bf5f2fafe46c789708ad5d8f4842c",
+          "title": "Elements of Electromagnetic Wave Theory",
+          "topics": [
+            {
+              "key": "top_c885825afd864b38965a96641a57f60c",
+              "notes": "",
+              "title": "Electrostatics and Magnetostatics",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_b60bdf9ed99042f196e002b27a31b7fb",
+              "notes": "",
+              "title": "Applications",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 90
+            }
+          ],
+          "description": "",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_179601494165443c9aa9bcee76f55c3a",
+          "title": "Chemistry for Sensing and Storage Devices",
+          "topics": [
+            {
+              "key": "top_6341cf9cf6614516a010f0d3c92b5afb",
+              "notes": "",
+              "title": "Energy Storage Device and Applications",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_e5722219d2e747ab8d474deb85cac50b",
+              "notes": "",
+              "title": "Sensor Materials and their Applications",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 3,
+          "module_number": 4
+        },
+        {
+          "key": "mod_5a406adf3b184e03b5aa784b48c06d85",
+          "title": "Chemistry behind Computers : From Chips to Storage",
+          "topics": [
+            {
+              "key": "top_8d9feadbb73f4d8a9c238f3663766a8b",
+              "notes": "",
+              "title": "Band Gap Engineering",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_49e16bc9d98e4cc09e42045888b1af93",
+              "notes": "",
+              "title": "Materials for Data Storage",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "estimated",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 4,
+          "module_number": 5
+        }
+      ],
+      "difficulty": 3,
+      "instructor": "",
+      "target_grade": ""
+    },
+    {
+      "key": "sub_f42b804c7f2e43278ee4a5b4efd77264",
+      "code": "316U06E221",
+      "name": "Engineering Mechanics",
+      "color": "#059669",
+      "notes": "",
+      "credits": 3,
+      "modules": [
+        {
+          "key": "mod_626c6837dd23422b9dfcd1911b41489c",
+          "title": "System of Forces",
+          "topics": [
+            {
+              "key": "top_36423e04a25d43efb5ee0619fee42ce3",
+              "notes": "",
+              "title": "Coplanar Forces",
+              "verified": true,
+              "subtopics": [
+                "Varignon's Theorem",
+                "principle of transmissibility of forces",
+                "Intro to forces in space"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_276320217e7c40619c5897afb2744415",
+              "notes": "",
+              "title": "Centroid and Planes",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_4caf65a1617d4e72a9281f0cc0a56a26",
+          "title": "Equilibrium of Forces",
+          "topics": [
+            {
+              "key": "top_38a2ef8ff50f4075851326e9c947fa99",
+              "notes": "",
+              "title": "Equilibrium of system of coplanar forces",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_51ba4f39b1e546d1b783d87eea601920",
+              "notes": "",
+              "title": "Types of support",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_79939a86f48f43b594f2ba7c30a4b2c8",
+          "title": "Application of Equilibrium of Force Principle",
+          "topics": [
+            {
+              "key": "top_d4b2a655cf2c4262aad8b98160ca1ed1",
+              "notes": "",
+              "title": "Truss",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_8cc7db34fca643ef92c20b1ea82ddb88",
+              "notes": "",
+              "title": "Friction",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_3286a619aee04893b180ead78a8ae25d",
+          "title": "Kinematics of Partical",
+          "topics": [
+            {
+              "key": "top_4ed0739a7d1c413098220d930c5597d2",
+              "notes": "",
+              "title": "Rectilinear Motion",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_78dbd06641c341f88a7686018a134d18",
+              "notes": "",
+              "title": "Curvilinear Motion",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 3,
+          "module_number": 4
+        },
+        {
+          "key": "mod_03780694b4c041079dbb20b4098c96ff",
+          "title": "Kinetics of Partical",
+          "topics": [
+            {
+              "key": "top_1f0d92b73d694f22ba0f088c81b9eb97",
+              "notes": "",
+              "title": "Dynamic Equilibrium and D'Alembert Principle",
+              "verified": true,
+              "subtopics": [
+                "Newton's second LOM"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_2900a83a04e34830a2fa45dcb4f8c20f",
+              "notes": "",
+              "title": "Work energy principle",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            },
+            {
+              "key": "top_7da76aab329e4e6fa833744d3d9b8a2c",
+              "notes": "",
+              "title": "Impulse and Momentum",
+              "verified": true,
+              "subtopics": [
+                "Impact and collision",
+                "direct central and oblique central impact"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 240
+            }
+          ],
+          "description": "",
+          "order_index": 4,
+          "module_number": 5
+        }
+      ],
+      "difficulty": 3,
+      "instructor": "",
+      "target_grade": "A"
+    },
+    {
+      "key": "sub_543bce90cbb4483ab973e40db1bc38e5",
+      "code": "316U06C202",
+      "name": "Digital Logic Design",
+      "color": "#d97706",
+      "notes": "",
+      "credits": 3,
+      "modules": [
+        {
+          "key": "mod_dld_1_r2025",
+          "title": "Number Representation and Codes",
+          "topics": [
+            {
+              "key": "top_dld_1_1",
+              "notes": "CO1 · Module 1 (9 hrs total)",
+              "title": "1.1 Number Systems and Conversions",
+              "verified": true,
+              "subtopics": [
+                "Binary",
+                "Octal",
+                "Decimal",
+                "Hexadecimal",
+                "Conversions between number systems",
+                "Signed numbers: Two's complement",
+                "Sign magnitude"
+              ],
+              "difficulty": 3,
+              "topic_type": "numerical",
+              "order_index": 0,
+              "practice_total": 6,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_dld_1_2",
+              "notes": "CO1 · Module 1 (9 hrs total)",
+              "title": "1.2 Binary Addition and Subtraction",
+              "verified": true,
+              "subtopics": [
+                "1's complement method",
+                "2's complement method"
+              ],
+              "difficulty": 3,
+              "topic_type": "numerical",
+              "order_index": 1,
+              "practice_total": 6,
+              "weightage_score": 1,
+              "prerequisite_key": "top_dld_1_1",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            },
+            {
+              "key": "top_dld_1_3",
+              "notes": "CO1 · Module 1 (9 hrs total)",
+              "title": "1.3 Binary-coded decimal (BCD), Gray code & Parity",
+              "verified": true,
+              "subtopics": [
+                "Binary-coded decimal (BCD)",
+                "Gray code",
+                "Concept of parity for error detection"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": "top_dld_1_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "9 Hrs · CO1",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_dld_2_r2025",
+          "title": "Logic Representation and Minimization Techniques",
+          "topics": [
+            {
+              "key": "top_dld_2_1",
+              "notes": "CO2 · Module 2 (10 hrs total)",
+              "title": "2.1 Logic Gates and Universal Gates",
+              "verified": true,
+              "subtopics": [
+                "AND, OR, NOT, NAND, NOR, XOR, XNOR",
+                "Universal Gates: Functionality of NAND and NOR",
+                "Rules and properties of Boolean algebra"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 75
+            },
+            {
+              "key": "top_dld_2_2",
+              "notes": "CO2 · Module 2 (10 hrs total)",
+              "title": "2.2 Combinational Logic Representation & Minimization Techniques",
+              "verified": true,
+              "subtopics": [
+                "Truth table",
+                "Sum of products (SOP)",
+                "Products of sum (POS)",
+                "Minimization using Boolean Algebra",
+                "K-Map (2, 3, 4 Variable)",
+                "Realization of circuits using Basic gates and Universal gates"
+              ],
+              "difficulty": 4,
+              "topic_type": "numerical",
+              "order_index": 1,
+              "practice_total": 8,
+              "weightage_score": 1.15,
+              "prerequisite_key": "top_dld_2_1",
+              "weightage_source": "official",
+              "estimated_minutes": 120
+            },
+            {
+              "key": "top_dld_2_sl",
+              "notes": "CO2 · Self-learning topic (#) — assessment may be included in laboratory.",
+              "title": "# Self-learning: Quine-McCluskey method",
+              "verified": true,
+              "subtopics": [
+                "Reduction of SOP/POS expression",
+                "Self-learning topic (#)"
+              ],
+              "difficulty": 4,
+              "topic_type": "numerical",
+              "order_index": 2,
+              "practice_total": 4,
+              "weightage_score": 0.85,
+              "prerequisite_key": "top_dld_2_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "10 Hrs · CO2",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_dld_3_r2025",
+          "title": "Combinational Circuits",
+          "topics": [
+            {
+              "key": "top_dld_3_1",
+              "notes": "CO3 · Module 3 (12 hrs total)",
+              "title": "3.1 Arithmetic Circuits",
+              "verified": true,
+              "subtopics": [
+                "Adder",
+                "Subtractor",
+                "Controlled adder/subtractor",
+                "Use of MSI devices for adder"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 6,
+              "weightage_score": 1.1,
+              "prerequisite_key": "top_dld_2_2",
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_dld_3_2",
+              "notes": "CO3 · Module 3 (12 hrs total)",
+              "title": "3.2 Multiplexers, Demultiplexers, Encoders & Decoders",
+              "verified": true,
+              "subtopics": [
+                "Multiplexer",
+                "Demultiplexer",
+                "Encoder",
+                "Priority encoder",
+                "Decoder",
+                "Multiplexer tree and decoder tree",
+                "Use of MSI devices for multiplexer, decoder"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 6,
+              "weightage_score": 1.15,
+              "prerequisite_key": "top_dld_3_1",
+              "weightage_source": "official",
+              "estimated_minutes": 105
+            },
+            {
+              "key": "top_dld_3_3",
+              "notes": "CO3 · Module 3 (12 hrs total)",
+              "title": "3.3 Magnitude Comparators",
+              "verified": true,
+              "subtopics": [
+                "1-bit magnitude comparator",
+                "2-bit magnitude comparator",
+                "4-bit comparator"
+              ],
+              "difficulty": 3,
+              "topic_type": "numerical",
+              "order_index": 2,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": "top_dld_3_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            },
+            {
+              "key": "top_dld_3_sl",
+              "notes": "CO3 · Self-learning topic (#) — assessment may be included in laboratory.",
+              "title": "# Self-learning: BCD adder/subtractor & Binary to 7 segment decoder",
+              "verified": true,
+              "subtopics": [
+                "BCD adder/subtractor",
+                "Binary to 7 segment decoder",
+                "Self-learning topic (#)"
+              ],
+              "difficulty": 3,
+              "topic_type": "practical",
+              "order_index": 3,
+              "practice_total": 4,
+              "weightage_score": 0.85,
+              "prerequisite_key": "top_dld_3_1",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "12 Hrs · CO3",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_dld_4_r2025",
+          "title": "Sequential Logic Circuits",
+          "topics": [
+            {
+              "key": "top_dld_4_1",
+              "notes": "CO4 · Module 4 (10 hrs total)",
+              "title": "4.1 Latches and Flip-Flops",
+              "verified": true,
+              "subtopics": [
+                "Types: SR, D, JK, T flip-flops",
+                "Truth tables",
+                "Excitation table",
+                "Characteristic equations"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 6,
+              "weightage_score": 1.1,
+              "prerequisite_key": "top_dld_2_2",
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_dld_4_2",
+              "notes": "CO4 · Module 4 (10 hrs total)",
+              "title": "4.2 Counters",
+              "verified": true,
+              "subtopics": [
+                "Asynchronous counters",
+                "Synchronous counters",
+                "Up/down counter",
+                "Mod counters using flip-flops",
+                "Use of MSI devices for counters"
+              ],
+              "difficulty": 4,
+              "topic_type": "numerical",
+              "order_index": 1,
+              "practice_total": 7,
+              "weightage_score": 1.15,
+              "prerequisite_key": "top_dld_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 105
+            },
+            {
+              "key": "top_dld_4_3",
+              "notes": "CO4 · Module 4 (10 hrs total)",
+              "title": "4.3 Registers (Shift, Ring & Johnson)",
+              "verified": true,
+              "subtopics": [
+                "Shift registers using D-FF",
+                "Types: SISO, SIPO, PIPO, PISO",
+                "MSI shift register",
+                "Ring and Johnson Counter using Shift register"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": "top_dld_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_dld_4_sl",
+              "notes": "CO4 · Self-learning topic (#) — assessment may be included in laboratory.",
+              "title": "# Self-learning: Conversion of Flip-flop",
+              "verified": true,
+              "subtopics": [
+                "Conversion of Flip-flop",
+                "Self-learning topic (#)"
+              ],
+              "difficulty": 3,
+              "topic_type": "numerical",
+              "order_index": 3,
+              "practice_total": 4,
+              "weightage_score": 0.85,
+              "prerequisite_key": "top_dld_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "10 Hrs · CO4",
+          "order_index": 3,
+          "module_number": 4
+        },
+        {
+          "key": "mod_dld_5_r2025",
+          "title": "Foundations of Digital Design",
+          "topics": [
+            {
+              "key": "top_dld_5_1",
+              "notes": "CO5 · Module 5 (4 hrs total)",
+              "title": "5.1 Introduction to Synchronous Machine (Mealy and Moore)",
+              "verified": true,
+              "subtopics": [
+                "Block diagram level",
+                "Representation as state diagram"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 4,
+              "weightage_score": 1,
+              "prerequisite_key": "top_dld_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            },
+            {
+              "key": "top_dld_5_2",
+              "notes": "CO5 · Module 5 (4 hrs total)",
+              "title": "5.2 Realization of Logic Expressions with PROM, PLA and PAL",
+              "verified": true,
+              "subtopics": [
+                "Introduction",
+                "Realization of logic expressions with PROM, PLA and PAL",
+                "Implementation"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 4,
+              "weightage_score": 1,
+              "prerequisite_key": "top_dld_2_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "4 Hrs · CO5",
+          "order_index": 4,
+          "module_number": 5
+        }
+      ],
+      "difficulty": 4,
+      "instructor": "",
+      "target_grade": "A"
+    },
+    {
+      "key": "sub_evs_316u06c203",
+      "code": "316U06C203",
+      "name": "Environmental Science",
+      "color": "#059669",
+      "notes": "SVU-KJSSE R-2025_3.0 · TH: 2 hrs/wk · IA: 50 marks · Total: 30 Hrs (+ 60 hrs Field Work / 2 addl. credits)",
+      "credits": 2,
+      "modules": [
+        {
+          "key": "mod_evs_1",
+          "title": "Humans and the Environment",
+          "topics": [
+            {
+              "key": "top_evs_1_1",
+              "notes": "Module 1 (3 hrs)",
+              "title": "Human-environment interaction",
+              "verified": true,
+              "subtopics": [
+                "hunter-gatherers",
+                "fire",
+                "agriculture",
+                "city-states",
+                "ancient civilizations",
+                "Indic knowledge of sustainability"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_1_2",
+              "notes": "Module 1 (3 hrs)",
+              "title": "Middle Ages to Global Environmental Change",
+              "verified": true,
+              "subtopics": [
+                "Middle Ages",
+                "Renaissance",
+                "Industrial Revolution",
+                "population growth",
+                "global environmental change"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_1_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_1_3",
+              "notes": "Module 1 (3 hrs)",
+              "title": "Environmental ethics & environmentalism",
+              "verified": true,
+              "subtopics": [
+                "Anthropocentric vs Ecocentric",
+                "Club of Rome",
+                "Stockholm 1972",
+                "WCED",
+                "Rio Summit"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_1_2",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "3 Hrs",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_evs_2",
+          "title": "Natural Resources & Sustainable Development",
+          "topics": [
+            {
+              "key": "top_evs_2_1",
+              "notes": "Module 2 (4 hrs)",
+              "title": "Concept & classification of natural resources",
+              "verified": true,
+              "subtopics": [
+                "biotic/abiotic",
+                "renewable/non-renewable"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_evs_2_2",
+              "notes": "Module 2 (4 hrs)",
+              "title": "Biotic resources",
+              "verified": true,
+              "subtopics": [
+                "forests",
+                "grasslands",
+                "wetlands",
+                "wildlife",
+                "aquatic resources",
+                "microbes as resources"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_2_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_2_3",
+              "notes": "Module 2 (4 hrs)",
+              "title": "Water, soil & mineral resources",
+              "verified": true,
+              "subtopics": [
+                "exploitation",
+                "challenges",
+                "conflicts"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_2_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_2_4",
+              "notes": "Module 2 (4 hrs)",
+              "title": "Energy resources & Sustainable Development (SDGs)",
+              "verified": true,
+              "subtopics": [
+                "conventional & non-conventional energy",
+                "Introduction to Sustainable Development",
+                "SDGs"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_2_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_evs_3",
+          "title": "Environmental Issues: Local, Regional & Global",
+          "topics": [
+            {
+              "key": "top_evs_3_1",
+              "notes": "Module 3 (4 hrs)",
+              "title": "Environmental issues & scales",
+              "verified": true,
+              "subtopics": [
+                "micro-planetary",
+                "local/regional/global phenomena"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_evs_3_2",
+              "notes": "Module 3 (4 hrs)",
+              "title": "Types of pollution",
+              "verified": true,
+              "subtopics": [
+                "air",
+                "water",
+                "noise",
+                "soil",
+                "thermal",
+                "radioactive",
+                "hazardous & municipal solid waste"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_3_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_3_3",
+              "notes": "Module 3 (4 hrs)",
+              "title": "Land use/cover change",
+              "verified": true,
+              "subtopics": [
+                "deforestation",
+                "desertification",
+                "urbanization"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_3_1",
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_3_4",
+              "notes": "Module 3 (4 hrs)",
+              "title": "Global change",
+              "verified": true,
+              "subtopics": [
+                "ozone depletion",
+                "climate change",
+                "natural & anthropogenic disasters"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_3_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_evs_4",
+          "title": "Conservation of Biodiversity & Ecosystems",
+          "topics": [
+            {
+              "key": "top_evs_4_1",
+              "notes": "Module 4 (4 hrs)",
+              "title": "Biodiversity fundamentals",
+              "verified": true,
+              "subtopics": [
+                "levels",
+                "types",
+                "hotspots",
+                "threat categories"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_4_2",
+              "notes": "Module 4 (4 hrs)",
+              "title": "Ecosystems & ecosystem services",
+              "verified": true,
+              "subtopics": [
+                "forests",
+                "wetlands",
+                "grasslands",
+                "agriculture",
+                "coastal & marine"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_4_3",
+              "notes": "Module 4 (4 hrs)",
+              "title": "Threats to biodiversity",
+              "verified": true,
+              "subtopics": [
+                "land-use change",
+                "commercial exploitation",
+                "invasives",
+                "disasters",
+                "climate change"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_4_4",
+              "notes": "Module 4 (4 hrs)",
+              "title": "Conservation policies",
+              "verified": true,
+              "subtopics": [
+                "in-situ",
+                "ex-situ",
+                "protected areas",
+                "traditional knowledge",
+                "gender & conservation"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_4_3",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs",
+          "order_index": 3,
+          "module_number": 4
+        },
+        {
+          "key": "mod_evs_5",
+          "title": "Environmental Pollution & Health",
+          "topics": [
+            {
+              "key": "top_evs_5_1",
+              "notes": "Module 5 (4 hrs)",
+              "title": "5.1 Pollution concepts",
+              "verified": true,
+              "subtopics": [
+                "sources",
+                "assimilative capacity",
+                "point & non-point"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_evs_5_2",
+              "notes": "Module 5 (4 hrs)",
+              "title": "Air pollution",
+              "verified": true,
+              "subtopics": [
+                "sources",
+                "primary/secondary pollutants",
+                "criteria pollutants",
+                "indoor air pollution",
+                "health impacts"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_5_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_5_3",
+              "notes": "Module 5 (4 hrs)",
+              "title": "Water & soil pollution",
+              "verified": true,
+              "subtopics": [
+                "sources",
+                "quality parameters",
+                "health impacts",
+                "solid & hazardous waste"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_5_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_5_4",
+              "notes": "Module 5 (4 hrs)",
+              "title": "Noise, thermal & radioactive pollution",
+              "verified": true,
+              "subtopics": [
+                "definitions",
+                "sources",
+                "standards",
+                "human/ecosystem impacts"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_5_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs",
+          "order_index": 4,
+          "module_number": 5
+        },
+        {
+          "key": "mod_evs_6",
+          "title": "Climate Change – Impacts, Adaptation & Mitigation",
+          "topics": [
+            {
+              "key": "top_evs_6_1",
+              "notes": "Module 6 (4 hrs)",
+              "title": "Understanding climate change",
+              "verified": true,
+              "subtopics": [
+                "natural variability",
+                "GHG emissions",
+                "projections",
+                "1.5°C & 2°C targets"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_6_2",
+              "notes": "Module 6 (4 hrs)",
+              "title": "Climate change impacts",
+              "verified": true,
+              "subtopics": [
+                "sea level rise",
+                "ecosystems",
+                "agriculture",
+                "health",
+                "urban infrastructure"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_6_1",
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_6_3",
+              "notes": "Module 6 (4 hrs)",
+              "title": "Vulnerability & adaptation",
+              "verified": true,
+              "subtopics": [
+                "resilience",
+                "climate-resilient development",
+                "indigenous knowledge"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_6_2",
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_6_4",
+              "notes": "Module 6 (4 hrs)",
+              "title": "Mitigation strategies",
+              "verified": true,
+              "subtopics": [
+                "GHG reduction",
+                "carbon neutrality",
+                "policies",
+                "renewable energy",
+                "INDCs",
+                "climate justice"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_6_3",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs",
+          "order_index": 5,
+          "module_number": 6
+        },
+        {
+          "key": "mod_evs_7",
+          "title": "Environmental Management",
+          "topics": [
+            {
+              "key": "top_evs_7_1",
+              "notes": "Module 7 (4 hrs)",
+              "title": "Environmental laws",
+              "verified": true,
+              "subtopics": [
+                "Constitutional provisions (Art. 48A, 51A(g))",
+                "Forest/Wildlife/Pollution control acts"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_evs_7_2",
+              "notes": "Module 7 (4 hrs)",
+              "title": "Environmental management systems",
+              "verified": true,
+              "subtopics": [
+                "ISO 14001",
+                "EMS concepts"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_7_1",
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_7_3",
+              "notes": "Module 7 (4 hrs)",
+              "title": "Circular economy, LCA & cost-benefit analysis",
+              "verified": true,
+              "subtopics": [
+                "circular economy",
+                "life cycle analysis",
+                "cost-benefit analysis"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_7_2",
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_7_4",
+              "notes": "Module 7 (4 hrs)",
+              "title": "Environmental audit & waste management",
+              "verified": true,
+              "subtopics": [
+                "risk assessment",
+                "3Rs",
+                "eco-labelling",
+                "sustainable waste management"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 3,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_7_3",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs",
+          "order_index": 6,
+          "module_number": 7
+        },
+        {
+          "key": "mod_evs_8",
+          "title": "Environmental Treaties & Legislation",
+          "topics": [
+            {
+              "key": "top_evs_8_1",
+              "notes": "Module 8 (3 hrs)",
+              "title": "International cooperation",
+              "verified": true,
+              "subtopics": [
+                "agreements",
+                "conventions",
+                "protocols",
+                "COP mechanism"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_evs_8_2",
+              "notes": "Module 8 (3 hrs)",
+              "title": "Major international treaties",
+              "verified": true,
+              "subtopics": [
+                "CBD",
+                "CITES",
+                "Ramsar",
+                "Montreal",
+                "Kyoto",
+                "Paris",
+                "Basel",
+                "Stockholm",
+                "UNFCCC"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 4,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_8_1",
+              "weightage_source": "official",
+              "estimated_minutes": 55
+            },
+            {
+              "key": "top_evs_8_3",
+              "notes": "Module 8 (3 hrs)",
+              "title": "Indian legislations & institutions",
+              "verified": true,
+              "subtopics": [
+                "Wildlife Act",
+                "EPA 1986",
+                "Biodiversity Act 2002",
+                "NGT",
+                "MoEFCC",
+                "UNEP",
+                "IPCC"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": "top_evs_8_1",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "3 Hrs",
+          "order_index": 7,
+          "module_number": 8
+        },
+        {
+          "key": "mod_evs_9",
+          "title": "Field Work (60 hours) / Field Immersion Activities (Nature Basket)",
+          "topics": [
+            {
+              "key": "top_evs_9_1",
+              "notes": "Module 9 — Field Work (60 hours, additional 2 credits)",
+              "title": "Field Immersion Activities (Nature Basket)",
+              "verified": true,
+              "subtopics": [
+                "60 hours field work",
+                "additional 2 credits to be covered"
+              ],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 0,
+              "practice_total": 2,
+              "weightage_score": 0.9,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "Additional 2 credits",
+          "order_index": 8,
+          "module_number": 9
+        }
+      ],
+      "difficulty": 2,
+      "instructor": "",
+      "target_grade": ""
+    },
+    {
+      "key": "sub_oopm_316u06c204",
+      "code": "316U06C204",
+      "name": "Object-Oriented Programming Methodology",
+      "color": "#7c3aed",
+      "notes": "SVU-KJSSE R-2025_3.0 · TH: 2, PRACT: 2 · ESE On-Screen: 50 + LAB/TUT CA: 50 = 100 · Total: 30 Hrs",
+      "credits": 3,
+      "modules": [
+        {
+          "key": "mod_oopm_1",
+          "title": "Fundamentals of Object-Oriented Programming",
+          "topics": [
+            {
+              "key": "top_oopm_1_1",
+              "notes": "CO1 · Module 1 (5 hrs)",
+              "title": "1.1 Introduction & Programming Approaches",
+              "verified": true,
+              "subtopics": [
+                "Basic Program Construction",
+                "Procedural Programming Approach",
+                "Structured Programming Approach",
+                "Modular Programming Approach",
+                "OOP Approach"
+              ],
+              "difficulty": 2,
+              "topic_type": "programming",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 75
+            },
+            {
+              "key": "top_oopm_1_2",
+              "notes": "CO1 · Module 1 (5 hrs)",
+              "title": "1.2 Complex Systems & Software Complexity",
+              "verified": true,
+              "subtopics": [
+                "The Structure of Complex Systems with attributes",
+                "The Inherent Complexity of Software"
+              ],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 4,
+              "weightage_score": 1,
+              "prerequisite_key": "top_oopm_1_1",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "5 Hrs · CO1",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_oopm_2",
+          "title": "Classes and Objects, methods and constructors",
+          "topics": [
+            {
+              "key": "top_oopm_2_1",
+              "notes": "CO2 · Module 2 (8 hrs)",
+              "title": "2.1 The Object Model",
+              "verified": true,
+              "subtopics": [
+                "Elements of the Object Model – (Features)",
+                "Applying the Object Model"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 5,
+              "weightage_score": 1,
+              "prerequisite_key": "top_oopm_1_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            },
+            {
+              "key": "top_oopm_2_2",
+              "notes": "CO2 · Module 2 (8 hrs)",
+              "title": "2.2 Nature & Relationships of Objects and Classes",
+              "verified": true,
+              "subtopics": [
+                "Nature of an Object",
+                "Relationships among Objects",
+                "Nature of a Class",
+                "Relationships among Classes",
+                "Interplay of Classes and Objects"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 5,
+              "weightage_score": 1.1,
+              "prerequisite_key": "top_oopm_2_1",
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_oopm_2_3",
+              "notes": "CO2 · Module 2 (8 hrs)",
+              "title": "2.3 Identifying Classes and Objects",
+              "verified": true,
+              "subtopics": [
+                "Key Abstractions and Mechanisms"
+              ],
+              "difficulty": 3,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 4,
+              "weightage_score": 1,
+              "prerequisite_key": "top_oopm_2_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            },
+            {
+              "key": "top_oopm_2_4",
+              "notes": "CO2 · Module 2 (8 hrs)",
+              "title": "2.4 Member, method, State & Memory allocation of an object",
+              "verified": true,
+              "subtopics": [
+                "Member",
+                "method",
+                "State of an object",
+                "Memory allocation of an object"
+              ],
+              "difficulty": 3,
+              "topic_type": "programming",
+              "order_index": 3,
+              "practice_total": 6,
+              "weightage_score": 1.1,
+              "prerequisite_key": "top_oopm_2_2",
+              "weightage_source": "official",
+              "estimated_minutes": 75
+            }
+          ],
+          "description": "8 Hrs · CO2",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_oopm_3",
+          "title": "Inheritance and Polymorphism",
+          "topics": [
+            {
+              "key": "top_oopm_3_1",
+              "notes": "CO3 · Module 3 (7 hrs)",
+              "title": "3.1 Inheritance & Types of Inheritance",
+              "verified": true,
+              "subtopics": [
+                "Inheritance",
+                "Types of Inheritance"
+              ],
+              "difficulty": 3,
+              "topic_type": "programming",
+              "order_index": 0,
+              "practice_total": 6,
+              "weightage_score": 1.15,
+              "prerequisite_key": "top_oopm_2_4",
+              "weightage_source": "official",
+              "estimated_minutes": 90
+            },
+            {
+              "key": "top_oopm_3_2",
+              "notes": "CO3 · Module 3 (7 hrs)",
+              "title": "3.2 Overloading, Overriding, Constructors & Polymorphism",
+              "verified": true,
+              "subtopics": [
+                "Method overloading & overriding",
+                "Constructor & Types of constructors",
+                "Constructor Overloading",
+                "Memory management (destructor/Garbage collection)",
+                "Early vs. Late Binding",
+                "Runtime polymorphism"
+              ],
+              "difficulty": 4,
+              "topic_type": "programming",
+              "order_index": 1,
+              "practice_total": 8,
+              "weightage_score": 1.2,
+              "prerequisite_key": "top_oopm_3_1",
+              "weightage_source": "official",
+              "estimated_minutes": 120
+            },
+            {
+              "key": "top_oopm_3_sl",
+              "notes": "CO3 · Self-Learning topic (#)",
+              "title": "# Self-Learning: Template / Generic classes",
+              "verified": true,
+              "subtopics": [
+                "Template / Generic classes",
+                "Self-learning topic (#)"
+              ],
+              "difficulty": 3,
+              "topic_type": "programming",
+              "order_index": 2,
+              "practice_total": 4,
+              "weightage_score": 0.85,
+              "prerequisite_key": "top_oopm_3_2",
+              "weightage_source": "official",
+              "estimated_minutes": 60
+            }
+          ],
+          "description": "7 Hrs · CO3",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_oopm_4",
+          "title": "Packages/namespaces, Exception handling, Multithreading, files",
+          "topics": [
+            {
+              "key": "top_oopm_4_1",
+              "notes": "CO4 · Module 4 (10 hrs)",
+              "title": "4.1 Introduction to Packages/Namespaces",
+              "verified": true,
+              "subtopics": [
+                "Packages/Namespaces"
+              ],
+              "difficulty": 2,
+              "topic_type": "programming",
+              "order_index": 0,
+              "practice_total": 4,
+              "weightage_score": 1,
+              "prerequisite_key": "top_oopm_2_4",
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_oopm_4_2",
+              "notes": "CO4 · Module 4 (10 hrs)",
+              "title": "4.2 Introduction to Exception Handling",
+              "verified": true,
+              "subtopics": [
+                "Exception Handling"
+              ],
+              "difficulty": 3,
+              "topic_type": "programming",
+              "order_index": 1,
+              "practice_total": 6,
+              "weightage_score": 1.15,
+              "prerequisite_key": "top_oopm_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 75
+            },
+            {
+              "key": "top_oopm_4_3",
+              "notes": "CO4 · Module 4 (10 hrs)",
+              "title": "4.3 Multithreading",
+              "verified": true,
+              "subtopics": [
+                "Thread life cycle",
+                "Multithreading advantages and issues",
+                "Simple thread program",
+                "Thread synchronization"
+              ],
+              "difficulty": 4,
+              "topic_type": "programming",
+              "order_index": 2,
+              "practice_total": 7,
+              "weightage_score": 1.2,
+              "prerequisite_key": "top_oopm_4_2",
+              "weightage_source": "official",
+              "estimated_minutes": 120
+            },
+            {
+              "key": "top_oopm_4_sl",
+              "notes": "CO4 · Self-Learning topic (#)",
+              "title": "# Self-Learning: STL, Packages/Namespaces & File Handling",
+              "verified": true,
+              "subtopics": [
+                "The Standard Template Library",
+                "Various packages/namespaces",
+                "File handling",
+                "Self-learning topic (#)"
+              ],
+              "difficulty": 3,
+              "topic_type": "programming",
+              "order_index": 3,
+              "practice_total": 5,
+              "weightage_score": 0.85,
+              "prerequisite_key": "top_oopm_4_1",
+              "weightage_source": "official",
+              "estimated_minutes": 75
+            }
+          ],
+          "description": "10 Hrs · CO4",
+          "order_index": 3,
+          "module_number": 4
+        }
+      ],
+      "difficulty": 4,
+      "instructor": "",
+      "target_grade": ""
+    },
+    {
+      "key": "sub_pcs_316u06t201",
+      "code": "316U06T201",
+      "name": "Presentation and Communication Skills",
+      "color": "#d97706",
+      "notes": "SVU-KJSSE R-2025_3.0 · TH: 1, TUT: 1 · LAB/TUT CA: 50 · Total: 15 Hrs (8–10 graded tutorials incl. group discussion)",
+      "credits": 2,
+      "modules": [
+        {
+          "key": "mod_pcs_1",
+          "title": "Soft Skills",
+          "topics": [
+            {
+              "key": "top_pcs_1_1",
+              "notes": "CO1 · Module 1 (4 hrs)",
+              "title": "1.1 Non-verbal Communication",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 1,
+              "topic_type": "concept",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_pcs_1_2",
+              "notes": "CO1 · Module 1 (4 hrs)",
+              "title": "1.2 Barriers to communication",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 1,
+              "topic_type": "concept",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_pcs_1_3",
+              "notes": "CO1 · Module 1 (4 hrs)",
+              "title": "1.3 Emotional Intelligence",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "concept",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            }
+          ],
+          "description": "4 Hrs · CO1",
+          "order_index": 0,
+          "module_number": 1
+        },
+        {
+          "key": "mod_pcs_2",
+          "title": "Effective Business Presentations",
+          "topics": [
+            {
+              "key": "top_pcs_2_1",
+              "notes": "CO2 · Module 2 (4 hrs)",
+              "title": "2.1 Business Meetings",
+              "verified": true,
+              "subtopics": [
+                "Notice",
+                "Agenda",
+                "Minutes"
+              ],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_pcs_2_2",
+              "notes": "CO2 · Module 2 (4 hrs)",
+              "title": "2.2 Presentations: Language and Style",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 1,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            },
+            {
+              "key": "top_pcs_2_3",
+              "notes": "CO2 · Module 2 (4 hrs) · Graded tutorial activity",
+              "title": "2.3 Group Discussion",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 2,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            }
+          ],
+          "description": "4 Hrs · CO2",
+          "order_index": 1,
+          "module_number": 2
+        },
+        {
+          "key": "mod_pcs_3",
+          "title": "Employment Skills",
+          "topics": [
+            {
+              "key": "top_pcs_3_1",
+              "notes": "CO3 · Module 3 (4 hrs)",
+              "title": "3.1 Interviews",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 0,
+              "practice_total": 3,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_pcs_3_2",
+              "notes": "CO3 · Module 3 (4 hrs)",
+              "title": "3.2 Resume",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 1,
+              "practice_total": 2,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 45
+            },
+            {
+              "key": "top_pcs_3_3",
+              "notes": "CO3 · Module 3 (4 hrs)",
+              "title": "3.3 Job Application",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 2,
+              "practice_total": 2,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 40
+            }
+          ],
+          "description": "4 Hrs · CO3",
+          "order_index": 2,
+          "module_number": 3
+        },
+        {
+          "key": "mod_pcs_4",
+          "title": "Business Correspondence",
+          "topics": [
+            {
+              "key": "top_pcs_4_1",
+              "notes": "CO4 · Module 4 (3 hrs)",
+              "title": "4.1 Quotations",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 0,
+              "practice_total": 2,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_pcs_4_2",
+              "notes": "CO4 · Module 4 (3 hrs)",
+              "title": "4.2 Order Letters",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 1,
+              "practice_total": 2,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            },
+            {
+              "key": "top_pcs_4_3",
+              "notes": "CO4 · Module 4 (3 hrs)",
+              "title": "4.3 Claims and Adjustments",
+              "verified": true,
+              "subtopics": [],
+              "difficulty": 2,
+              "topic_type": "practical",
+              "order_index": 2,
+              "practice_total": 2,
+              "weightage_score": 1,
+              "prerequisite_key": null,
+              "weightage_source": "official",
+              "estimated_minutes": 35
+            }
+          ],
+          "description": "3 Hrs · CO4",
+          "order_index": 3,
+          "module_number": 4
+        }
+      ],
+      "difficulty": 2,
+      "instructor": "",
+      "target_grade": ""
+    }
+  ]
+}

@@ -65,33 +65,23 @@ export function toast(message, kind = "info") {
   }, 3400);
 }
 
+import { localApi } from "./localStore.js";
+
+export function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 400);
+}
+
 export async function api(path, options = {}) {
-  const opts = {
-    credentials: "same-origin",
-    headers: {},
-    ...options,
-  };
-  if (opts.body && !(opts.body instanceof FormData) && typeof opts.body === "object") {
-    opts.headers["Content-Type"] = "application/json";
-    opts.body = JSON.stringify(opts.body);
-  }
-  const res = await fetch(path, opts);
-  const contentType = res.headers.get("content-type") || "";
-  const data = contentType.includes("application/json") ? await res.json() : await res.text();
-  if (!res.ok) {
-    let errMsg = (data && typeof data === "object" && data.error) || "";
-    if (!errMsg) {
-      if (res.status === 413) errMsg = "File too large for cloud upload (max 4 MB on Vercel Hobby).";
-      else if (res.status === 504) errMsg = "Upload timed out while analyzing the PDF. Try a smaller file or split by subject.";
-      else if (typeof data === "string" && data.trim() && data.length < 180 && !data.includes("<html")) errMsg = data.trim();
-      else errMsg = `Request failed (${res.status})`;
-    }
-    const err = new Error(errMsg);
-    err.status = res.status;
-    err.code = (data && typeof data === "object" && data.code) || null;
-    throw err;
-  }
-  return data;
+  return localApi(path, options);
 }
 
 export const ICONS = {
