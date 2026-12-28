@@ -628,6 +628,7 @@ function generatePlan(db, { start_date, days = 14, replace_future = true } = {})
   const startClock = { morning: "06:30", afternoon: "14:30", evening: "18:30", night: "20:30" }[db.profile.preferred_timing || "evening"] || "18:30";
   const created = [];
   const warnings = [];
+  const subjectLoad = {};
   if (!remainingTopics.length && !openAsg.length) {
     warnings.push("No pending topics or assignments found. Add subjects/modules or mark topics not started first.");
   }
@@ -643,6 +644,7 @@ function generatePlan(db, { start_date, days = 14, replace_future = true } = {})
     if (budget < 30) continue;
 
     const usedTopicsToday = new Set();
+    const usedSubjectsToday = new Set();
     let [hh, mm] = startClock.split(":").map(Number);
     const bumpTime = (dur) => {
       const st = `${String(hh % 24).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
@@ -669,7 +671,7 @@ function generatePlan(db, { start_date, days = 14, replace_future = true } = {})
       }
     }
 
-    // 2. One earliest remaining topic per subject, weighted by exam urgency + difficulty + credits
+    // 2. Balance across distinct subjects first (earliest remaining topic per subject)
     while (budget >= 30) {
       const nextPerSub = {};
       for (const t of remainingTopics) {
@@ -677,12 +679,14 @@ function generatePlan(db, { start_date, days = 14, replace_future = true } = {})
           nextPerSub[t.subject_id] = t;
         }
       }
-      const candidates = Object.values(nextPerSub);
+      let candidates = Object.values(nextPerSub);
       if (!candidates.length) break;
+      const freshSubj = candidates.filter((c) => !usedSubjectsToday.has(c.subject_id));
+      if (freshSubj.length) candidates = freshSubj;
       candidates.sort((a, b) => {
         const sa = enriched.find((x) => x.id === a.subject_id) || {};
         const sb = enriched.find((x) => x.id === b.subject_id) || {};
-        const score = (t, s) => (Number(s.difficulty || 3) * 1.3) + (Number(s.credits || 3) * 0.6) + (6 - Number(t.confidence || 2)) + (s.days_to_exam != null && s.days_to_exam <= 21 ? 5 : 0);
+        const score = (t, s) => (Number(s.difficulty || 3) * 1.3) + (Number(s.credits || 3) * 0.6) + (6 - Number(t.confidence || 2)) + (s.days_to_exam != null && s.days_to_exam <= 21 ? 5 : 0) - ((subjectLoad[s.id] || 0) * 1.1);
         return score(b, sb) - score(a, sa);
       });
       const pick = candidates[0];
@@ -699,6 +703,8 @@ function generatePlan(db, { start_date, days = 14, replace_future = true } = {})
         status: "planned", created_at: nowIso(), updated_at: nowIso(),
       });
       usedTopicsToday.add(pick.id);
+      usedSubjectsToday.add(pick.subject_id);
+      subjectLoad[pick.subject_id] = (subjectLoad[pick.subject_id] || 0) + 1;
       remMinutes[pick.id] -= dur;
       budget -= dur;
       created.push(1);
