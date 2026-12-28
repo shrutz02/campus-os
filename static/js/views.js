@@ -59,8 +59,8 @@ export function renderAuthView(mode = "login", notice = null) {
                 <input id="auth-name" name="name" class="input" required placeholder="e.g. Aarav Patel" autocomplete="name" />
               </div>` : ""}
             <div class="field">
-              <label for="auth-email">University Email</label>
-              <input id="auth-email" name="email" type="email" class="input" required placeholder="you@somaiya.edu" autocomplete="email" value="${esc(notice?.email || "")}" />
+              <label for="auth-email">Email</label>
+              <input id="auth-email" name="email" type="email" class="input" required placeholder="you@gmail.com" autocomplete="email" value="${esc(notice?.email || "")}" />
             </div>
             ${!isReset ? `
             <div class="field">
